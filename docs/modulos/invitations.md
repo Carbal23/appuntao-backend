@@ -234,6 +234,16 @@ Las invitaciones anteriores al rediseño quedan con `createdById` en `null` y pu
 | 6 | Dos aceptaciones simultáneas | **Probado**: una pasa y la otra responde 409 |
 | 7 | Las vencidas quedaban en `PENDING` | **Ya estaba resuelto**: la tarea diaria las marca `EXPIRED` |
 
+### Pruebas automáticas (2026-11-28)
+
+`test/invitations.db-spec.ts` (`npm run test:db`) son 32 pruebas contra `appuntao_test` (ver [pruebas](../pruebas.md)). Los correos no salen: se revisa a quién iba cada uno y con qué código. No encontraron fallas.
+
+Quedan anotados tres cruces muy poco probables. Ninguno deja datos inconsistentes, pero pueden terminar en un 500:
+
+- **Pendiente:** dos invitaciones simultáneas a la misma persona pueden quedar las dos pendientes: la revisión de duplicados no va en una transacción. La segunda se puede cancelar.
+- **Pendiente:** aceptar una invitación de cliente mientras el negocio quita esa ficha puede trabarse en la base (cada uno bloquea primero lo que el otro necesita). Postgres corta uno de los dos; el que se corta responde 500 y no deja nada a medias.
+- **Pendiente:** aceptar a la vez dos invitaciones distintas al mismo equipo choca con el índice único de `BusinessUser`: una entra y la otra responde 500 en lugar de 409.
+
 ### Qué se verificó
 
 Script contra una base desechable con todas las migraciones aplicadas, en el mismo orden en que las recibe development:
