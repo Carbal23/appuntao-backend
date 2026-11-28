@@ -264,7 +264,15 @@ La app decide según `error`, nunca según el texto de `message`.
 | `legal` | Marca las aceptaciones como revocadas al anonimizar; `assertAcceptsCurrent` y `recordConsents` cuando el nuevo dueño acepta la transferencia |
 | `business-user` | Sacar a un miembro cancela sus transferencias pendientes |
 
+## Pruebas automáticas (2026-11-28)
+
+`src/account-lifecycle/account-lifecycle.service.spec.ts` (`npm test`) y `test/account-lifecycle.db-spec.ts` (`npm run test:db`), con 26 pruebas contra `appuntao_test` (ver [pruebas](../pruebas.md)). La tarea diaria se prueba llamando `runMaintenance(fecha)` directo, con la fecha que haga falta. La purga se corre con un negocio que tiene de todo: deudas, un pago global, un reverso que apunta a otro pago, invitaciones, equipo, transferencias y auditoría. Así se comprueba contra las llaves foráneas reales que el orden de borrado funciona.
+
+No encontraron fallas.
+
 ## Decisiones y pendientes
+
+- **Pendiente (menor):** al anonimizar a una dueña, sus negocios se cierran, pero sus invitaciones pendientes no se cancelan como cuando el dueño cierra el negocio a mano. No tiene efecto visible: `incoming` no muestra las de negocios cerrados, aceptarlas responde 400 y la tarea diaria las marca vencidas a su tiempo.
 
 - **Decisión:** eliminar no es inmediato, sino que deja 15 días de gracia. **Por qué:** una eliminación por error no tiene arreglo, y la ley da 15 días hábiles para atender la solicitud.
 - **Decisión:** la anonimización conserva los datos de los negocios donde la persona era cliente. **Por qué:** son del negocio, que es el Responsable de esos datos, y no del usuario que se va.
