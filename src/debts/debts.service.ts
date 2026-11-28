@@ -70,6 +70,19 @@ export class DebtsService {
         throw new BadRequestException('El negocio se encuentra inactivado');
       }
 
+      // FOR SHARE también sobre el cliente: quitarlo lo toma con FOR UPDATE.
+      // Sin esto, si lo quitaban entre la revisión de arriba y el INSERT, la
+      // deuda quedaba viva en una ficha que ya no se ve en ninguna parte.
+      const active = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Debtor"
+        WHERE id = ${debtorId} AND "inactivatedAt" IS NULL
+        FOR SHARE`;
+      if (active.length === 0) {
+        throw new BadRequestException(
+          'El cliente fue quitado de la lista del negocio; regístralo de nuevo para fiarle',
+        );
+      }
+
       const debt = await tx.debt.create({
         data: {
           businessId,

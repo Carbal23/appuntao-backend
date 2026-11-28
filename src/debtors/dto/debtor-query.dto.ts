@@ -41,11 +41,13 @@ export class DebtorQueryDto extends PaginationDto {
   })
   @IsOptional()
   // Los query params llegan siempre como string; sin esto `"false"` sería
-  // truthy y el filtro de "al día" devolvería justo lo contrario.
-  @Transform(({ value }) => {
+  // truthy y el filtro de "al día" devolvería justo lo contrario. Otro valor
+  // se deja igual para que `IsBoolean` responda 400; antes se ignoraba y
+  // `hasDebt=si` traía a todos sin avisar.
+  @Transform(({ value }: { value: unknown }) => {
     if (value === 'true' || value === true) return true;
     if (value === 'false' || value === false) return false;
-    return undefined;
+    return value;
   })
   @IsBoolean()
   hasDebt?: boolean;

@@ -141,6 +141,19 @@ describe('DebtsService', () => {
       expect(mocks.debtCreate).not.toHaveBeenCalled();
     });
 
+    it('revisa que el cliente siga activo dentro de la transacción, después del negocio', async () => {
+      const mocks = setup();
+      mocks.queryRaw
+        .mockResolvedValueOnce([{ id: 'business-1' }])
+        .mockResolvedValueOnce([]);
+
+      await expect(fiar(mocks)).rejects.toThrow(
+        'El cliente fue quitado de la lista del negocio; regístralo de nuevo para fiarle',
+      );
+      expect(mocks.queryRaw).toHaveBeenCalledTimes(2);
+      expect(mocks.debtCreate).not.toHaveBeenCalled();
+    });
+
     it('cliente ajeno 404, cliente quitado 400', async () => {
       const mocks = setup();
       mocks.debtorFindFirst.mockResolvedValueOnce(null as never);
