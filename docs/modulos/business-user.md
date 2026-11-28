@@ -118,6 +118,17 @@ En los registros anteriores a esta revisión la clave del rol anterior está esc
 - **"Salir del negocio":** botón al final de la pantalla Equipo para quien no es el dueño. Pide confirmación; al salir, la app pasa al siguiente negocio que tenga.
 - **Permisos:** la regla está calcada en `manageableRoles` y `canManageRole` de `src/domain/permissions.ts`.
 
+## Pruebas automáticas (2026-11-28)
+
+Ver [pruebas](../pruebas.md).
+
+- `src/business-user/team-rules.spec.ts` (`npm test`): quién maneja a quién.
+- `test/business-user.db-spec.ts` (`npm run test:db`): 29 pruebas contra `appuntao_test`. Dos fuerzan el bloqueo del negocio: mientras se acepta una transferencia, el dueño anterior intenta sacar al que la recibe y bajar a un administrador. Tiene que esperar, y con el dueño nuevo las dos responden 403. Al quitar el `FOR UPDATE`, fallan las dos.
+
+No encontraron fallas en las reglas. Encontraron una rareza:
+
+- **Pendiente (menor):** `sortBy=role` ordena según el enum de Postgres, donde `OWNER` quedó al final (`ADMIN`, `CASHIER`, `VIEWER`, `OWNER`) porque se agregó en una migración posterior con `ADD VALUE`. La app no usa ese orden: pide el equipo completo y lo ordena ella. Corregirlo exige una migración que reconstruya el tipo.
+
 ## Qué se verificó
 
 Script contra una base desechable con todas las migraciones (36 casos, todos OK; contra `develop` fallan 27):
