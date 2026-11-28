@@ -19,6 +19,10 @@ import {
   type RequestContext,
 } from 'src/auth-log/auth-log.types';
 import { EmailVerificationService } from 'src/email-verification/email-verification.service';
+import {
+  documentNumberError,
+  normalizeDocumentNumber,
+} from 'src/common/validation/contact.validators';
 
 const ADMIN_ONLY_FIELDS = [
   'email',
@@ -188,13 +192,41 @@ export class UsersService {
     });
     if (!user) throw new NotFoundException('User not found');
 
+    const changes: Prisma.UserUpdateInput = { ...data };
+
     // Un correo nuevo hay que volver a verificarlo.
-    const emailChanged = data.email !== undefined && data.email !== user.email;
+    if (data.email !== undefined && data.email !== user.email) {
+      changes.emailVerifiedAt = null;
+    }
+
+    /**
+     * La regla del número depende del tipo, y pueden llegar por separado: si
+     * solo viene el número, el DTO no conoce el tipo y no lo validaba. Se
+     * valida la pareja como queda guardada, igual que en debtors.
+     */
+    if (data.documentType !== undefined || data.documentNumber !== undefined) {
+      const finalType = data.documentType ?? user.documentType;
+      const finalNumber = normalizeDocumentNumber(
+        data.documentNumber ?? user.documentNumber,
+        finalType,
+      ) as string;
+      const error = documentNumberError(finalType, finalNumber);
+      if (error) {
+        throw new BadRequestException({
+          statusCode: 400,
+          message: error,
+          errors: { documentNumber: error },
+        });
+      }
+      if (finalNumber !== user.documentNumber) {
+        changes.documentNumber = finalNumber;
+      }
+    }
 
     try {
       return await this.prisma.user.update({
         where: { id },
-        data: emailChanged ? { ...data, emailVerifiedAt: null } : data,
+        data: changes,
         select: userSafeSelect,
       });
     } catch (error) {

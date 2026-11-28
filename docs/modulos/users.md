@@ -86,6 +86,7 @@ Las respuestas nunca incluyen la contraseña ni los campos de estado interno: se
 
 - El propio usuario solo puede cambiar `firstName` y `lastName`. Si envía correo, teléfono, documento o rol, responde 403.
 - Un `ADMIN` puede cambiar todos esos campos, pero ninguno se puede vaciar: enviar `null` en cualquier campo responde 400. Si cambia el correo, queda sin verificar (`emailVerifiedAt: null`).
+- El documento se valida como queda guardado: si llega solo el número, con el tipo que ya tenía; si llega solo el tipo, con el número que ya tenía. Pasar a `NIT` una cédula de 7 dígitos responde 400.
 - **Por qué el usuario no cambia su correo ni su teléfono:** deciden qué invitaciones ve y a dónde llega el código para recuperar la contraseña. Cambiarlos sin verificar el dato nuevo le daría la cuenta a quien tenga la sesión abierta. Cuando se permita, el correo nuevo se confirmará con la contraseña y con un código.
 - La contraseña no se cambia por aquí (va por `/me/password`), y las aceptaciones legales tampoco (van por `/legal/accept`).
 
@@ -129,6 +130,14 @@ El access token en uso sigue funcionando hasta que venza. Después, el usuario d
 | 404 | Usuario no encontrado |
 | 429 | Límite de registro superado |
 | 503 | Registro sin documentos legales vigentes publicados |
+
+## Pruebas automáticas (2026-11-28)
+
+`test/users.db-spec.ts` (`npm run test:db`) son 35 pruebas contra `appuntao_test` (ver [pruebas](../pruebas.md)). Encontraron una falla, ya corregida:
+
+| Falla | Corrección |
+| --- | --- |
+| Un `ADMIN` podía guardar un documento que no cumple la regla de su tipo: `AB12` en una cédula, o pasar a `NIT` una cédula de 7 dígitos. Si llegaba solo el número, el DTO no conocía el tipo y no lo validaba | Se valida la pareja tipo-número como queda guardada, igual que en [debtors](debtors.md). La app no edita estos campos: solo los cambia un `ADMIN` por la API |
 
 ## Decisiones y pendientes
 
