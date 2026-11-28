@@ -104,6 +104,10 @@ Script contra una base desechable con todas las migraciones (25 casos, todos OK,
   - el documento de una cuenta que existe se guarda.
 - **Retención:** la tarea diaria borra un evento de 400 días, conserva uno de 300 e informa `authLogsDeleted: 1`.
 
+## Pruebas automáticas (2026-11-28)
+
+`src/auth-log/auth-log.service.spec.ts` (`npm test`): qué se guarda de lo escrito al entrar y que un fallo al guardar no tumbe la petición. Los eventos de cada flujo se comprueban en `test/auth.db-spec.ts` y `test/account-lifecycle.db-spec.ts`. No encontraron fallas. Ver [pruebas](../pruebas.md).
+
 ## Decisiones y pendientes
 
 - **Decisión (2026-11-22):** 12 meses de retención. **Por qué:** alcanza para investigar un acceso indebido o un reclamo, y es un plazo fácil de justificar en la política de datos.

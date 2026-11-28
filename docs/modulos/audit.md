@@ -105,6 +105,10 @@ Script contra una base desechable con todas las migraciones (los casos de audito
 
 Las suites de debtors (53), debts (48), payments (55), business-user (36) y business (44) siguen pasando.
 
+## Pruebas automáticas (2026-11-28)
+
+`src/audit/audit.service.spec.ts` (`npm test`): con transacción un fallo la revierte y sin ella solo queda en el log. Que cada módulo escriba su acción se comprueba en sus propias pruebas con base real. No encontraron fallas. Ver [pruebas](../pruebas.md).
+
 ## Decisiones y pendientes
 
 - **Decisión (2026-11-22):** la auditoría vive con el negocio, sin un plazo propio.

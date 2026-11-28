@@ -239,6 +239,10 @@ No hace falta tocar la app: la app no tiene lista de tipos.
 
 En un entorno nuevo, o al desplegar la migración del catálogo, publica **los tres documentos justo después de la migración**. Mientras falten, el registro y la creación de negocios responden 503.
 
+## Pruebas automáticas (2026-11-28)
+
+`test/legal.db-spec.ts` (`npm run test:db`), con 8 pruebas contra `appuntao_test`: qué versión está vigente, qué le falta a cada persona y aceptar. Las reglas de aceptar al registrarse, al crear un negocio y al recibir uno por transferencia se prueban en `users`, `business` y `account-lifecycle`. No encontraron fallas. Ver [pruebas](../pruebas.md).
+
 ## Decisiones y pendientes
 
 - **Decisión:** catálogo en base de datos en lugar de un enum. **Por qué:** con un enum, la app necesitaba conocer la lista de tipos. Cuando el backend agregaba uno, la app vieja enviaba menos ids de los exigidos y el registro fallaba.

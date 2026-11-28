@@ -156,10 +156,15 @@ Hay dos formas de probarlas, y hacen falta las dos:
 | `src/config/account.config.spec.ts` | La verificación del correo se exige siempre en production y es opcional en local y QA |
 | `src/email-verification/email-verification.service.spec.ts` | Pedir y verificar el código: límites, intentos, mismo error para todo, correo cambiado |
 | `src/invitations/invitations.service.spec.ts` | Aceptar desde `incoming` exige el código de la invitación |
+| `src/common/validation/contact.validators.spec.ts` | Normalización y validación de correo, celular, documento (con su tipo), nombre y contraseña, tal como las aplica el `ValidationPipe` |
+| `src/common/validation/user-identifier.spec.ts` | El mismo celular escrito de cualquier forma cuenta igual en el límite de login; con qué condiciones se busca la cuenta |
+| `src/auth-log/auth-log.service.spec.ts` | Qué se guarda de lo que se escribió al entrar (nunca algo que parezca una contraseña sin cuenta) y que un fallo al guardar no tumbe la petición |
+| `src/audit/audit.service.spec.ts` | Con transacción un fallo la revierte; sin ella solo queda en el log |
 | `src/debtors/debtors.service.spec.ts` | Duplicados: solo fichas activas, solo los datos que vienen y el campo que choca; saldo sumado en `Decimal`; bloquear antes de quitar; búsqueda por dígitos y `hasDebt` |
 | `src/debts/debts.service.spec.ts` | Margen de un día en el vencimiento; moneda del negocio; negocio abierto y cliente activo dentro de la transacción; `overdue` y `status` con AND; bloquear antes de anular |
 | `src/payments/payments.service.spec.ts` | Recálculo del saldo y del estado; bloquear antes de leer; los reversos revisan primero que el negocio siga abierto; reparto del pago global; reverso: grupo, segunda mirada después del bloqueo, ids bloqueados en orden |
 | `test/health.e2e-spec.ts` | Las dos rutas de health por HTTP, con el prefijo `/api` |
+| `test/legal.db-spec.ts` | Legal contra la base: versión vigente (la más reciente ya publicada, sin las futuras ni los tipos desactivados), filtro por público, qué le falta a cada persona (los de negocios solo con un negocio activo), aceptar (versión vieja, inventada, repetida) y que una versión nueva vuelve a quedar pendiente y el login la avisa (8 pruebas) |
 | `test/account-lifecycle.db-spec.ts` | El ciclo de la cuenta contra la base: desactivar (cierra sesiones, el negocio sigue), límite de confirmaciones compartido entre las cuatro rutas, vista previa y eliminación (confirmar el cierre de negocios), desactivar y reactivar como ADMIN, transferir el negocio (proponer, aceptar con los documentos, rechazar, cancelar, vencer, historial, tope de 10, miembro que ya no está), y la tarea diaria llamada con la fecha que se quiera: anonimizar, cerrar los negocios de la dueña, 48 meses inactiva, purgar un negocio cerrado con todo lo suyo, vencer invitaciones y transferencias y borrar registros viejos (26 pruebas) |
 | `test/users.db-spec.ts` | Users contra la base: registro (normalización, documentos obligatorios, correo, celular o documento repetidos, cuenta desactivada, datos de una anonimizada libres, dos registros a la vez, validación, límite de 10 por hora), ver y listar, qué edita el usuario y qué solo un ADMIN, pareja tipo-número del documento, cambiar la contraseña (cierra sesiones, límite de 5) y el dashboard (35 pruebas) |
 | `test/auth.db-spec.ts` | Auth contra la base: login con correo, celular o cédula en cualquier formato, mismo error con o sin cuenta, dato de dos cuentas, cuenta desactivada, con eliminación pendiente o bloqueada por un administrador, límite de 5 por minuto escrito como se escriba, token de una cuenta desactivada, refresh con rotación, reutilización y tres a la vez, logout de una o de todas, y recuperar la contraseña: código de un solo uso, dos cambios a la vez, 5 intentos y código anterior anulado (37 pruebas) |
@@ -185,8 +190,9 @@ Se avanza un módulo a la vez, en este orden: primero lo que mueve plata, despu�
 | 7 | `auth` | **Hecho (2026-11-28).** Login (tiempo constante, cuenta inactiva, reactivar), rotación y reutilización del refresh token, recuperar la contraseña |
 | 8 | `users` | **Hecho (2026-11-28).** Registro, edición (campos solo de ADMIN), cambiar la contraseña |
 | 9 | `account-lifecycle` | **Hecho (2026-11-28).** Desactivar, eliminar, anonimizar, tarea diaria |
-| 10 | `legal`, `audit`, `auth-log`, `common/validation` | Versiones vigentes y aceptación; normalización de correo, teléfono y documento |
+| 10 | `legal`, `audit`, `auth-log`, `common/validation` | **Hecho (2026-11-28).** Versiones vigentes y aceptación; normalización de correo, teléfono y documento |
 
 ## Pendientes
 
-- **Pruebas con base real para los demás módulos**, siguiendo el plan.
+- El plan por módulos quedó completo el 2026-11-28. Cada módulo nuevo (por ejemplo, el backoffice) lleva sus pruebas en la misma rama que lo crea.
+- `health`, `email-verification` y `prisma` no tienen `db-spec`: `health` no toca datos y tiene su e2e; `email-verification` se cubre con su unitaria, porque en las pruebas la verificación está apagada; `prisma` es la conexión.
