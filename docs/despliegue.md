@@ -20,6 +20,7 @@ El backend de production se desplegará en **Render** desde la rama **`master`**
 | Build Command | `npm install --include=dev && npx prisma generate && npm run build && npx prisma migrate deploy` |
 | Start Command | `npm run start:prod` |
 | Health Check Path | `/api/health` (no consulta la base; ver [health](modulos/health.md)) |
+| Auto-Deploy | **After CI Checks Pass**: despliega solo si pasaron las pruebas de GitHub Actions ([pruebas](pruebas.md#en-github-github-actions)) |
 
 ### Qué hace cada paso del build
 
@@ -98,7 +99,8 @@ Si el despliegue aplica la migración del catálogo de documentos legales a un e
    ```
 2. Revisa el SQL de cada migración pendiente. Si borra o renombra columnas, confirma que sigue el patrón expand/contract de [base-de-datos.md](base-de-datos.md#cambios-que-borran-o-renombran).
 3. Confirma que esas migraciones ya se probaron en development.
-4. Si el cambio necesita variables de entorno nuevas, agrégalas en Render **antes** del despliegue.
+4. Confirma que la corrida de **Pruebas** del último commit de `develop` está en ✓ (pestaña Actions de GitHub).
+5. Si el cambio necesita variables de entorno nuevas, agrégalas en Render **antes** del despliegue.
 
 ### Primer despliegue de esta versión (documentos legales y ciclo de vida)
 

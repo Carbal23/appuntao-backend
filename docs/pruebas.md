@@ -30,7 +30,25 @@ Las tres configuraciones traducen los imports `src/...` (`moduleNameMapper`), ig
 | `npm run test:db` | Corre las pruebas con base real (una a la vez, `--runInBand`). La primera vez crea `appuntao_test` |
 | `npm run test:db -- -t "pago global"` | Solo las pruebas cuyo nombre contiene ese texto |
 
-Antes de abrir un pull request: `npm test`, `npm run test:e2e`, `npm run test:db`, `npm run lint` y `npm run build`.
+Antes de abrir un pull request: `npm test`, `npm run test:e2e`, `npm run test:db`, `npm run lint` y `npm run build`. GitHub corre lo mismo solo, con cada push (ver [En GitHub](#en-github-github-actions)).
+
+## En GitHub (GitHub Actions)
+
+`.github/workflows/pruebas.yml` corre en cada push a cualquier rama y en cada pull request:
+
+1. `npm ci` y `npx prisma generate`;
+2. lint sin `--fix` (si algo está mal formateado, falla en lugar de corregirlo);
+3. `npm run build`;
+4. `npm test`, `npm run test:e2e` y `npm run test:db`.
+
+**La base.** Para `test:db`, GitHub levanta un Postgres 17 temporal (`services: postgres`) y lo borra al terminar. `TEST_DATABASE_URL` apunta a él y `JWT_SECRET` es uno de prueba escrito en el archivo. No hay secretos que configurar, y las pruebas nunca tocan development ni production.
+
+**Cuánto cuesta.** El repositorio es público: los minutos de Actions son gratis y sin límite. En uno privado, la cuenta gratis trae 2.000 minutos al mes, y cada corrida tarda unos 3 minutos.
+
+**Dónde se ve.** En la pestaña **Actions** del repositorio, y como ✓ o ✗ junto a cada commit y en cada pull request. Si la corrida falla, GitHub le avisa por correo a quien hizo el push. Si se hace push de nuevo a la misma rama, se cancela la corrida anterior.
+
+**Para que no se despliegue algo roto**, Render despliega solo si la corrida pasó: en el servicio, **Settings → Build & Deploy → Auto-Deploy → After CI Checks Pass**. Ver [despliegue](despliegue.md#configuración-del-servicio).
+
 
 ## Cómo se escribe una prueba unitaria
 
@@ -164,4 +182,3 @@ Se avanza un módulo a la vez, en este orden: primero lo que mueve plata, despu�
 ## Pendientes
 
 - **Pruebas con base real para los demás módulos**, siguiendo el plan.
-- **Correr las pruebas en cada pull request** (GitHub Actions): `npm ci`, `npm run lint`, `npm test`, `npm run build`, y `npm run test:db` con un Postgres de servicio y `TEST_DATABASE_URL`.
