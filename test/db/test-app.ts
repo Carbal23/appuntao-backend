@@ -1,32 +1,66 @@
 import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import { getStorageToken } from '@nestjs/throttler';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from 'src/app.module';
 import { configureApp } from 'src/app.setup';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { EmailProvider } from 'src/providers/email.provider';
+
+/** Un correo que la aplicación habría enviado: el método y sus argumentos. */
+export type SentEmail = { method: string; args: unknown[] };
 
 export type TestApp = {
   app: INestApplication<App>;
   prisma: PrismaService;
   /** Token de acceso válido para el usuario, como el que da el login. */
   tokenFor: (user: { id: string; role?: string }) => Promise<string>;
+  /**
+   * Borra los conteos de los límites de intentos (`@Throttle`). Viven en
+   * memoria y todas las pruebas llegan desde la misma IP: sin esto, los
+   * intentos de una prueba cuentan en la siguiente.
+   */
+  resetLimits: () => void;
+  /**
+   * Los correos que se habrían enviado, en orden. Ninguno sale a Resend:
+   * `EmailProvider` se reemplaza por uno que solo los anota.
+   */
+  emails: SentEmail[];
   close: () => Promise<void>;
 };
 
 /**
  * La aplicación completa (`AppModule`), con la configuración de `main.ts` y
- * conectada a la base de pruebas. No se reemplaza nada: guards, DTOs,
- * services y SQL son los reales.
+ * conectada a la base de pruebas. Guards, DTOs, services y SQL son los
+ * reales; solo se reemplaza el envío de correos (ver `emails`).
  */
 export async function createTestApp(): Promise<TestApp> {
   // PrismaService anuncia la conexión con console.log.
   jest.spyOn(console, 'log').mockImplementation();
 
+  const emails: SentEmail[] = [];
+  // Cualquier `send…` responde como Resend cuando el envío sale bien.
+  const fakeEmail = new Proxy(
+    {},
+    {
+      get: (_target, method) =>
+        typeof method === 'string' && method.startsWith('send')
+          ? (...args: unknown[]) => {
+              emails.push({ method, args });
+              return Promise.resolve({ data: { id: 'test' }, error: null });
+            }
+          : undefined,
+    },
+  );
+
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
-  }).compile();
+  })
+    .overrideProvider(EmailProvider)
+    .useValue(fakeEmail)
+    .compile();
 
   const app = moduleRef.createNestApplication<INestApplication<App>>({
     logger: false,
@@ -36,12 +70,26 @@ export async function createTestApp(): Promise<TestApp> {
 
   const prisma = app.get(PrismaService);
   const jwt = app.get(JwtService, { strict: false });
+  // `hitExpirations` es privado; si se limpia solo `storage`, al vencer los
+  // golpes viejos se descontarían de los conteos nuevos.
+  const limits = app.get<
+    unknown,
+    {
+      storage: Map<string, unknown>;
+      hitExpirations?: Map<string, unknown>;
+    }
+  >(getStorageToken(), { strict: false });
 
   return {
     app,
     prisma,
     tokenFor: (user) =>
       jwt.signAsync({ sub: user.id, role: user.role ?? 'USER' }),
+    resetLimits: () => {
+      limits.storage.clear();
+      limits.hitExpirations?.clear();
+    },
+    emails,
     close: () => app.close(),
   };
 }
