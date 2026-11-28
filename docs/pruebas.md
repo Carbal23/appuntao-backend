@@ -126,7 +126,7 @@ it('baja el saldo y deja la deuda en PARTIAL', async () => {
 | Archivo | Qué tiene |
 | --- | --- |
 | `test/db/test-app.ts` | `createTestApp()` (la aplicación completa, con un token como el del login), `resetDatabase()`, `asMember()` (`get`, `post`, `patch`, `delete`), `resetLimits()` (borra los conteos de `@Throttle`, que viven en memoria) y `emails` (los correos que se habrían enviado: `EmailProvider` se reemplaza y nada sale a Resend) |
-| `test/db/factories.ts` | `createUser`, `createBusiness`, `addMember`, `createDebtor` (con celular, documento, cuenta vinculada…), `createDebtorInvitation`, `createLegalDocument` (`resetDatabase` borra los tipos de documento que siembra la migración), `createDebt` y `debtState` (saldo como texto, `"70.00"`) |
+| `test/db/factories.ts` | `createUser` (con `password`, para iniciar sesión, y cualquier otro campo), `createBusiness`, `addMember`, `createDebtor` (con celular, documento, cuenta vinculada…), `createDebtorInvitation`, `createLegalDocument` (`resetDatabase` borra los tipos de documento que siembra la migración), `createDebt` y `debtState` (saldo como texto, `"70.00"`) |
 | `test/db/test-env.ts` | Las variables y las barreras de arriba |
 | `test/db/global-setup.ts` | Crea la base y aplica las migraciones |
 | `test/db/schedule.stub.ts` | Reemplaza `@nestjs/schedule`. Desde la versión 12 el paquete es solo ESM y Jest no lo carga con Node 22. La aplicación sí lo carga, y en las pruebas la tarea diaria no debe correr |
@@ -160,6 +160,7 @@ Hay dos formas de probarlas, y hacen falta las dos:
 | `src/debts/debts.service.spec.ts` | Margen de un día en el vencimiento; moneda del negocio; negocio abierto y cliente activo dentro de la transacción; `overdue` y `status` con AND; bloquear antes de anular |
 | `src/payments/payments.service.spec.ts` | Recálculo del saldo y del estado; bloquear antes de leer; los reversos revisan primero que el negocio siga abierto; reparto del pago global; reverso: grupo, segunda mirada después del bloqueo, ids bloqueados en orden |
 | `test/health.e2e-spec.ts` | Las dos rutas de health por HTTP, con el prefijo `/api` |
+| `test/auth.db-spec.ts` | Auth contra la base: login con correo, celular o cédula en cualquier formato, mismo error con o sin cuenta, dato de dos cuentas, cuenta desactivada, con eliminación pendiente o bloqueada por un administrador, límite de 5 por minuto escrito como se escriba, token de una cuenta desactivada, refresh con rotación, reutilización y tres a la vez, logout de una o de todas, y recuperar la contraseña: código de un solo uso, dos cambios a la vez, 5 intentos y código anterior anulado (37 pruebas) |
 | `test/invitations.db-spec.ts` | Invitations contra la base: invitar clientes (a su celular, con WhatsApp) y empleados (con el correo y su código), quién invita a quién, duplicados y vencidas, listar según el rol, reenviar y cancelar, `incoming` y vista por código sin datos de más, aceptar por código y desde la lista (exige el código), otra cuenta no acepta, dos veces, vencida, negocio cerrado, ya cliente desde otra ficha, rechazar, tres aceptaciones a la vez y el límite de 10 por minuto (32 pruebas) |
 | `test/business.db-spec.ts` | Business contra la base: crear con los documentos para negocios (versión vieja, ya aceptados, ninguno publicado), validación, tope de 10 con un bloqueo forzado, listar y ver, cerrados con fecha de borrado, editar con auditoría, cerrar con deudas, lo pendiente que se cancela, reabrir (plazo y tope), descargar el Excel, y cerrar y reversar a la vez con bloqueos forzados (34 pruebas) |
 | `test/business-user.db-spec.ts` | El equipo contra la base: listar (solo el negocio, búsqueda, páginas estables con la misma fecha, orden por rol), cambiar el rol y sacar con las reglas de quién maneja a quién, salir del negocio, transferencias pendientes que se cancelan, pérdida de permisos en la siguiente petición, y dos bloqueos forzados con una transferencia en curso (29 pruebas) |
@@ -179,7 +180,7 @@ Se avanza un módulo a la vez, en este orden: primero lo que mueve plata, despu�
 | 4 | `business-user` | **Hecho (2026-11-28).** Cambiar rol, sacar y salirse, con `team-rules` |
 | 5 | `business` | **Hecho (2026-11-28).** Crear con documentos legales, editar, cerrar con deudas, reabrir hasta la fecha de borrado |
 | 6 | `invitations` | **Hecho (2026-11-28).** Quién puede invitar, destinatario correcto, aceptar dos veces, vencidas |
-| 7 | `auth` | Login (tiempo constante, cuenta inactiva, reactivar), rotación y reutilización del refresh token, recuperar la contraseña |
+| 7 | `auth` | **Hecho (2026-11-28).** Login (tiempo constante, cuenta inactiva, reactivar), rotación y reutilización del refresh token, recuperar la contraseña |
 | 8 | `users` | Registro, edición (campos solo de ADMIN), cambiar la contraseña |
 | 9 | `account-lifecycle` | Desactivar, eliminar, anonimizar, tarea diaria |
 | 10 | `legal`, `audit`, `auth-log`, `common/validation` | Versiones vigentes y aceptación; normalización de correo, teléfono y documento |

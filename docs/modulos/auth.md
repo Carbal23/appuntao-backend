@@ -209,6 +209,12 @@ Lo que se escribió en `identifier` se guarda solo si corresponde a una cuenta, 
 | 403 | Cuenta no activa: `ACCOUNT_DISABLED`, `ACCOUNT_DEACTIVATED`, `ACCOUNT_DELETION_PENDING` (este último incluye `deletionScheduledAt`); correo sin verificar: `EMAIL_NOT_VERIFIED` (incluye `email`) |
 | 429 | Demasiados intentos de login o de recuperar la contraseña |
 
+## Pruebas automáticas (2026-11-28)
+
+`src/auth/auth.service.spec.ts` y `src/auth/one-time-code.spec.ts` (`npm test`), y `test/auth.db-spec.ts` (`npm run test:db`), con 37 pruebas contra `appuntao_test` (ver [pruebas](../pruebas.md)). El código para recuperar la contraseña se toma del correo que se habría enviado. No encontraron fallas.
+
+La verificación del correo no se prueba contra la base: en las pruebas está apagada (`REQUIRE_EMAIL_VERIFICATION=false`) y se lee al arrancar. La cubren `auth.service.spec.ts` y `email-verification.service.spec.ts`.
+
 ## Decisiones y pendientes
 
 - **Decisión:** el refresh token lleva el `userId` como prefijo. **Por qué:** permite comprobar que el token pertenece a ese usuario sin depender solo del hash.

@@ -6,6 +6,7 @@ import {
   LegalAudience,
   Prisma,
 } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 import { PrismaService } from 'src/prisma/prisma.service';
 
 /**
@@ -16,7 +17,18 @@ import { PrismaService } from 'src/prisma/prisma.service';
 let sequence = 0;
 const next = () => ++sequence;
 
-export function createUser(prisma: PrismaService, name = 'Usuario') {
+/**
+ * Usuario con correo verificado. Con `password`, se guarda su hash bcrypt (el
+ * mismo costo que el registro) para poder iniciar sesión.
+ */
+export async function createUser(
+  prisma: PrismaService,
+  name = 'Usuario',
+  {
+    password,
+    ...extra
+  }: Partial<Prisma.UserUncheckedCreateInput> & { password?: string } = {},
+) {
   const n = next();
   return prisma.user.create({
     data: {
@@ -26,6 +38,8 @@ export function createUser(prisma: PrismaService, name = 'Usuario') {
       documentType: 'CC',
       documentNumber: `900${String(n).padStart(7, '0')}`,
       emailVerifiedAt: new Date(),
+      password: password ? await bcrypt.hash(password, 10) : undefined,
+      ...extra,
     },
   });
 }
