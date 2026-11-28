@@ -1,0 +1,70 @@
+# Corre lint, build y todas las pruebas en cada push y en cada pull request.
+# Las pruebas con base real usan un Postgres temporal que GitHub crea para
+# esta corrida y borra al terminar: nunca tocan development ni production.
+# Ver docs/pruebas.md.
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Si se hace push de nuevo a la misma rama, se cancela la corrida anterior.
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Solo para esta corrida: la base temporal y un secreto de prueba. No
+      # son los de ningún entorno real.
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/appuntao_test?schema=public
+      JWT_SECRET: solo-para-las-pruebas-de-github-actions-0123456789
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Generar el cliente de Prisma
+        run: npx prisma generate
+
+      # Sin --fix: aquí se revisa, no se corrige.
+      - name: Lint
+        run: npx eslint "{src,apps,libs,test}/**/*.ts"
+
+      - name: Build
+        run: npm run build
+
+      - name: Pruebas unitarias
+        run: npm test
+
+      - name: Pruebas e2e
+        run: npm run test:e2e
+
+      - name: Pruebas con base real
+        run: npm run test:db
