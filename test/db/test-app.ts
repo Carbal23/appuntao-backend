@@ -76,5 +76,6 @@ export function asMember(
       auth(request(server).post(url)).send(body),
     patch: (url: string, body: object = {}) =>
       auth(request(server).patch(url)).send(body),
+    delete: (url: string) => auth(request(server).delete(url)),
   };
 }

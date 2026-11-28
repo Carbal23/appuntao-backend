@@ -78,7 +78,7 @@ Al **editar** se manda solo lo que cambia. Si llega el tipo sin el número, o el
 | `search` | Busca en nombre, celular y documento, sin distinguir mayúsculas. Si parece un número (`+57 300 111`, `1.032.876`), también lo busca solo con dígitos |
 | `sortBy` | `name`, `createdAt` (por defecto), `updatedAt`, `phone` o `documentNumber`. Otro valor responde 400 |
 | `order` | `asc` o `desc` (por defecto) |
-| `hasDebt` | `true`: solo con saldo. `false`: solo al día. Sin él: todos |
+| `hasDebt` | `true`: solo con saldo. `false`: solo al día. Sin él: todos. Otro valor responde 400 |
 
 ### Qué se devuelve
 
@@ -95,7 +95,8 @@ El detalle trae además `business` (`id`, `name`) y `debts`: **todas** sus deuda
 - **Sin duplicados dentro del negocio.** No puede haber dos fichas **activas** del mismo negocio con el mismo celular o el mismo documento. Se compara solo lo que viene: una ficha sin documento no choca con otra sin documento. En negocios distintos sí se puede repetir.
 - **Un duplicado responde 409** `DEBTOR_DUPLICATE`, con el campo en `errors` (la app lo pinta en el formulario) y el `debtorId` de la ficha que ya existe.
 - **Las fichas inactivas no cuentan como duplicado.** No se pueden reactivar, así que la persona se puede volver a registrar en una ficha nueva. La vieja queda con su historial.
-- **Inactivar exige saldo cero.** Si alguna deuda `OPEN` o `PARTIAL` tiene saldo, responde 400. La condición va dentro del `UPDATE`, así que una deuda creada al mismo tiempo no deja inactivo a alguien que debe.
+- **Inactivar exige saldo cero.** Si alguna deuda `OPEN` o `PARTIAL` tiene saldo, responde 400. La condición va dentro del `UPDATE`.
+- **Fiar y quitar no se cruzan.** Quitar toma la ficha con `FOR UPDATE` antes del `UPDATE`, y fiar la toma con `FOR SHARE` (ver [debts](debts.md)). Si se está fiando, quitar espera y luego responde 400 porque ya hay saldo. Si se está quitando, fiar espera y luego responde 400 porque el cliente ya no está.
 - **Al inactivar,** en la misma transacción: se suelta la cuenta vinculada (`userId = null`) y se cancelan las invitaciones pendientes de la ficha.
 - **Una ficha inactiva** no aparece en listados, resumen ni modo cliente, y no se puede ver, editar ni volver a inactivar (404).
 - **El vínculo con una cuenta** solo se crea al aceptar una invitación (`invitations`). Crear o editar una ficha nunca la vincula, aunque el celular o el documento coincidan con una cuenta.
@@ -147,7 +148,7 @@ sequenceDiagram
 
 | Código | Cuándo |
 | --- | --- |
-| 400 | Datos inválidos; campos no permitidos; `sortBy` u `order` fuera de la lista; `top` fuera de 0 a 50; nombre vacío al editar; inactivar con saldo |
+| 400 | Datos inválidos; campos no permitidos; `sortBy` u `order` fuera de la lista; `hasDebt` que no es `true` ni `false`; `top` fuera de 0 a 50; nombre vacío al editar; inactivar con saldo |
 | 403 | No es miembro del negocio, o su rol no alcanza |
 | 404 | Ficha inexistente, de otro negocio o inactiva; en modo cliente, ficha que no es suya |
 | 409 | `DEBTOR_DUPLICATE` al crear o editar; desvincular una ficha que no estaba vinculada |
@@ -191,6 +192,20 @@ Rama `feature/debtors-review` desde `dev`:
 | 12 | `me/all` incluía fichas de negocios cerrados | **Corregido** |
 | 13 | Buscar "+57 300 111" o "1.032.876" no encontraba nada, porque se guardan solo dígitos | **Corregido** |
 | 14 | `notes` no tenía tope | **Corregido**: 500 caracteres |
+
+### Pruebas automáticas (2026-11-28)
+
+Ver [pruebas](../pruebas.md).
+
+- `src/debtors/debtors.service.spec.ts` (`npm test`): la búsqueda de duplicados, la suma en `Decimal`, el orden bloqueo → `UPDATE` al quitar y la búsqueda por dígitos.
+- `test/debtors.db-spec.ts` (`npm run test:db`): 59 pruebas contra `appuntao_test`.
+
+Encontraron dos fallas, ya corregidas:
+
+| Falla | Corrección |
+| --- | --- |
+| **Fiar y quitar al mismo cliente a la vez terminaban los dos bien:** la ficha quedaba quitada con una deuda viva, que no se ve en el listado, el resumen ni el modo cliente. Se reprodujo con dos peticiones simultáneas, sin forzar nada. Fiar revisaba al cliente antes de la transacción y quitar no esperaba a la deuda que se estaba creando | Fiar vuelve a revisar al cliente dentro de la transacción con `FOR SHARE`, y quitar toma la ficha con `FOR UPDATE`. Dos pruebas fuerzan cada orden; al quitar cualquiera de los dos bloqueos, falla su prueba |
+| `hasDebt=si` (o cualquier valor que no fuera `true` ni `false`) se ignoraba y traía a todos | Responde 400. La app solo manda `true`, `false` o nada |
 
 ### Qué se verificó
 

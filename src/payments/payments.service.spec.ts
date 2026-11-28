@@ -29,14 +29,14 @@ function setup() {
   const debtFindUnique = jest.fn();
   const debtFindFirst = jest.fn();
   const debtFindMany = jest.fn(
-    track('debt.findMany', () => Promise.resolve([])),
+    track('debt.findMany', () => Promise.resolve([] as unknown[])),
   );
   const paymentCreate = jest.fn(
     track('payment.create', () => Promise.resolve({ id: 'new-payment' })),
   );
   const paymentFindFirst = jest.fn();
   const paymentFindMany = jest.fn(
-    track('payment.findMany', () => Promise.resolve([])),
+    track('payment.findMany', () => Promise.resolve([] as unknown[])),
   );
   const paymentCount = jest.fn(() => Promise.resolve(0));
   const groupCreate = jest.fn(() => Promise.resolve({ id: 'group-1' }));

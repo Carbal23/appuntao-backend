@@ -1,4 +1,10 @@
-import { BusinessUserRole, DebtStatus, Prisma } from '@prisma/client';
+import {
+  BusinessUserRole,
+  DebtStatus,
+  InvitationStatus,
+  InvitationType,
+  Prisma,
+} from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 
 /**
@@ -49,8 +55,32 @@ export function createDebtor(
   prisma: PrismaService,
   businessId: string,
   name = 'Cliente',
+  extra: Omit<Prisma.DebtorUncheckedCreateInput, 'businessId' | 'name'> = {},
 ) {
-  return prisma.debtor.create({ data: { businessId, name } });
+  return prisma.debtor.create({ data: { businessId, name, ...extra } });
+}
+
+/** Invitación de cliente para una ficha, pendiente salvo que se diga otra cosa. */
+export function createDebtorInvitation(
+  prisma: PrismaService,
+  data: {
+    businessId: string;
+    debtorId: string;
+    createdById: string;
+    status?: InvitationStatus;
+  },
+) {
+  return prisma.invitation.create({
+    data: {
+      businessId: data.businessId,
+      debtorId: data.debtorId,
+      createdById: data.createdById,
+      type: InvitationType.DEBTOR,
+      status: data.status ?? InvitationStatus.PENDING,
+      code: `code-${next()}`,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    },
+  });
 }
 
 /**

@@ -93,7 +93,7 @@ Cada deuda trae `amount` y `balance` (texto decimal, como `"15000.5"`), `currenc
 
 ## Reglas de negocio
 
-- **Solo se fía a clientes activos.** Un cliente quitado ya no está en la lista del negocio y su cuenta quedó desvinculada; para fiarle hay que registrarlo de nuevo.
+- **Solo se fía a clientes activos.** Un cliente quitado ya no está en la lista del negocio y su cuenta quedó desvinculada; para fiarle hay que registrarlo de nuevo. Se revisa otra vez dentro de la transacción, con `FOR SHARE` sobre la ficha: si lo están quitando, fiar espera y responde 400 (ver [debtors](debtors.md#reglas-de-negocio)).
 - **El estado sale del saldo.** `PARTIAL` y `PAID` los calcula `payments` al registrar o reversar pagos. A mano solo se puede anular.
 - **Anular solo una deuda `OPEN` sin abonos ni descuentos vigentes.** Si tiene, primero se reversan (`POST /payments/:id/reverse`); los ya reversados no cuentan. La anulada no se puede pagar ni reactivar.
 - **La anulada conserva su monto y su saldo** como historial, pero no suma: los saldos (`debtors`, `account-lifecycle`) solo cuentan `OPEN` y `PARTIAL`.
@@ -211,7 +211,7 @@ Rama `feature/debts-review` desde `dev`:
 
 Desde el 2026-11-27 (ver [pruebas](../pruebas.md)):
 
-- `src/debts/debts.service.spec.ts` (`npm test`): el margen de un día en el vencimiento, la moneda del negocio, la revisión del negocio abierto dentro de la transacción, los filtros combinados y el orden bloqueo → lectura al anular.
+- `src/debts/debts.service.spec.ts` (`npm test`): el margen de un día en el vencimiento, la moneda del negocio, la revisión del negocio abierto y del cliente activo dentro de la transacción, los filtros combinados y el orden bloqueo → lectura al anular.
 - `test/debts.db-spec.ts` (`npm run test:db`): 45 pruebas contra `appuntao_test`. Dos fuerzan los bloqueos. Una anula mientras un abono tiene la deuda bloqueada; la otra fía mientras se cierra el negocio (`FOR SHARE`). Al quitar cualquiera de los dos bloqueos, falla su prueba.
 
 ### Qué se verificó

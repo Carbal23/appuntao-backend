@@ -467,8 +467,10 @@ export class DebtorsService {
    *   invitarla desde una ficha nueva;
    * - se cancelan sus invitaciones pendientes.
    *
-   * El `updateMany` condicionado evita que una deuda creada entre la consulta
-   * y la escritura deje inactivo a alguien que debe.
+   * Primero se bloquea la ficha (`FOR UPDATE`): si se está fiando (fiar la
+   * toma con `FOR SHARE`), se espera a que termine. El `updateMany`
+   * condicionado corre después, con una lectura nueva que ya ve esa deuda, y
+   * no deja inactivo a alguien que debe.
    */
   async inactivate(
     id: string,
@@ -486,6 +488,8 @@ export class DebtorsService {
       throw new NotFoundException('Deudor se encuentra inactivo');
 
     await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Debtor" WHERE id = ${id} FOR UPDATE`;
+
       const { count } = await tx.debtor.updateMany({
         where: {
           id,
