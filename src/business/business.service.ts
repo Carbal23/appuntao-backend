@@ -200,6 +200,16 @@ export class BusinessService {
   }
 
   async update(id: string, dto: UpdateBusinessDto, userId: string) {
+    // `PartialType` vuelve opcional el nombre, y `IsOptional` deja pasar
+    // `null`: llegaba a Prisma y respondía 500.
+    if (dto.name === null) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: 'Escribe el nombre del negocio',
+        errors: { name: 'Escribe el nombre del negocio' },
+      });
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const business = await this.lockOwned(tx, id, userId, 'actualizar');
       if (business.inactivatedAt)

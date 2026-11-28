@@ -302,6 +302,8 @@ export class PaymentsService {
     businessId: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockOpenBusiness(tx, businessId);
+
       const target = await tx.payment.findFirst({
         where: { id: paymentId, businessId },
         select: {
@@ -391,6 +393,8 @@ export class PaymentsService {
     businessId: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockOpenBusiness(tx, businessId);
+
       // Primero se reclama el grupo: de dos reversos simultáneos solo uno
       // cambia la fila, y el otro sale aquí sin haber creado nada.
       const claimed = await tx.paymentGroup.updateMany({
@@ -531,6 +535,23 @@ export class PaymentsService {
       throw new BadRequestException('La deuda ya está saldada');
     }
     return debt;
+  }
+
+  /**
+   * Un reverso puede volver a abrir una deuda pagada. Toma el negocio con
+   * `FOR SHARE`, como fiar: cerrarlo lo toma con `FOR UPDATE`, así que uno
+   * espera al otro. Sin esto, un reverso a mitad del cierre dejaba un negocio
+   * cerrado con una deuda por cobrar. Va antes de bloquear deudas, en el mismo
+   * orden que fiar (negocio y luego lo demás).
+   */
+  private async lockOpenBusiness(tx: Tx, businessId: string) {
+    const open = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Business"
+      WHERE id = ${businessId} AND "inactivatedAt" IS NULL
+      FOR SHARE`;
+    if (open.length === 0) {
+      throw new BadRequestException('El negocio se encuentra inactivado');
+    }
   }
 
   private async lockDebts(tx: Tx, debtIds: string[]) {

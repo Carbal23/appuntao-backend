@@ -3,6 +3,7 @@ import {
   DebtStatus,
   InvitationStatus,
   InvitationType,
+  LegalAudience,
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
@@ -58,6 +59,43 @@ export function createDebtor(
   extra: Omit<Prisma.DebtorUncheckedCreateInput, 'businessId' | 'name'> = {},
 ) {
   return prisma.debtor.create({ data: { businessId, name, ...extra } });
+}
+
+/**
+ * Un tipo de documento legal con su versión publicada. `resetDatabase` borra
+ * los tipos que siembra la migración, así que cada prueba que los necesite los
+ * crea. Sin `version`, el tipo queda sin ningún documento publicado.
+ */
+export async function createLegalDocument(
+  prisma: PrismaService,
+  data: {
+    code: string;
+    audience?: LegalAudience;
+    required?: boolean;
+    version?: string | null;
+    publishedAt?: Date;
+  },
+) {
+  await prisma.legalDocumentKind.upsert({
+    where: { code: data.code },
+    create: {
+      code: data.code,
+      title: `Documento ${data.code}`,
+      audience: data.audience ?? LegalAudience.ALL_USERS,
+      required: data.required ?? true,
+    },
+    update: {},
+  });
+  if (data.version === null) return null;
+  return prisma.legalDocument.create({
+    data: {
+      type: data.code,
+      version: data.version ?? '1.0',
+      content: `Texto de ${data.code}`,
+      contentHash: `hash-${next()}`,
+      publishedAt: data.publishedAt ?? new Date(Date.now() - 60_000),
+    },
+  });
 }
 
 /** Invitación de cliente para una ficha, pendiente salvo que se diga otra cosa. */

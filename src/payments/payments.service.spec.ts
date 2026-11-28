@@ -24,7 +24,17 @@ function setup() {
       return impl(...args);
     };
 
-  const queryRaw = jest.fn(track('lock', () => Promise.resolve([])));
+  /** Bloqueos: el del negocio abierto (`business`) y los de deudas (`lock`). */
+  const isBusinessLock = (strings: unknown) =>
+    Array.isArray(strings) && strings.join('?').includes('"Business"');
+  const queryRaw = jest.fn((...args: unknown[]) => {
+    if (isBusinessLock(args[0])) {
+      calls.push('business');
+      return Promise.resolve([{ id: 'business-1' }] as unknown[]);
+    }
+    calls.push('lock');
+    return Promise.resolve([] as unknown[]);
+  });
   const debtUpdate = jest.fn(track('debt.update', () => Promise.resolve({})));
   const debtFindUnique = jest.fn();
   const debtFindFirst = jest.fn();
@@ -98,15 +108,16 @@ function setup() {
     };
   };
 
-  /** Ids bloqueados en cada `FOR UPDATE`, en el orden en que se enviaron. */
+  /** Ids de deudas bloqueados en cada `FOR UPDATE`, en el orden en que se enviaron. */
   const lockedIds = () =>
-    queryRaw.mock.calls.map(
-      (args) => (args as unknown as [unknown, Prisma.Sql])[1]?.values,
-    );
+    queryRaw.mock.calls
+      .filter(([strings]) => !isBusinessLock(strings))
+      .map((args) => (args as unknown as [unknown, Prisma.Sql])[1]?.values);
 
   return {
     calls,
     tx,
+    queryRaw,
     prisma,
     auditLog,
     debtFindFirst,
@@ -333,6 +344,24 @@ describe('PaymentsService', () => {
     });
   });
 
+  it.each(['reversePayment', 'reversePaymentGroup'] as const)(
+    '%s: con el negocio cerrado responde 400 antes de leer o bloquear nada más',
+    async (method) => {
+      const mocks = setup();
+      mocks.queryRaw.mockResolvedValueOnce([]);
+      const service = await build(mocks);
+
+      const call =
+        method === 'reversePayment'
+          ? service.reversePayment('payment-1', {}, 'user-1', 'business-1')
+          : service.reversePaymentGroup('group-1', 'user-1', 'business-1');
+
+      await expect(call).rejects.toThrow('El negocio se encuentra inactivado');
+      expect(mocks.paymentFindFirst).not.toHaveBeenCalled();
+      expect(mocks.groupUpdateMany).not.toHaveBeenCalled();
+    },
+  );
+
   describe('reversePayment', () => {
     const target = (overrides: Record<string, unknown> = {}) => ({
       id: 'payment-1',
@@ -376,7 +405,7 @@ describe('PaymentsService', () => {
       await expect(
         service.reversePayment('payment-1', {}, 'user-1', 'business-1'),
       ).rejects.toThrow('Este movimiento ya fue reversado');
-      expect(mocks.calls).toEqual(['lock', 'payment.count']);
+      expect(mocks.calls).toEqual(['business', 'lock', 'payment.count']);
       expect(mocks.paymentCreate).not.toHaveBeenCalled();
     });
 
@@ -424,7 +453,8 @@ describe('PaymentsService', () => {
 
       await service.reversePaymentGroup('group-1', 'user-1', 'business-1');
 
-      expect(mocks.calls.slice(0, 3)).toEqual([
+      expect(mocks.calls.slice(0, 4)).toEqual([
+        'business',
         'group.claim',
         'payment.findMany',
         'lock',

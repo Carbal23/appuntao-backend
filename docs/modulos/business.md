@@ -55,7 +55,7 @@ Todos exigen `Authorization: Bearer <token>`. Usan el id en la ruta, no `x-busin
 2. **La moneda es COP.** La app muestra todo en pesos. Cuando haya otras monedas habrá que decidir qué pasa con las deudas ya registradas; por eso no se edita.
 3. **Cerrar exige que no haya deudas por cobrar.** Las que queden se cobran, se descuentan o se anulan antes.
 4. **Al cerrar, lo pendiente se cancela**: invitaciones y transferencia del dueño.
-5. **Cerrar y fiar no se cruzan.** Cerrar bloquea la fila del negocio (`FOR UPDATE`) y fiar la toma con `FOR SHARE`. Si alguien fía mientras el dueño cierra, una de las dos espera a la otra; ya cerrado, fiar responde 400.
+5. **Cerrar no se cruza con fiar ni con reversar.** Cerrar bloquea la fila del negocio (`FOR UPDATE`). Fiar y reversar un abono, un descuento o un pago global la toman con `FOR SHARE`, porque son lo único que puede dejar una deuda por cobrar. Si se cruzan, una espera a la otra; ya cerrado, responden 400.
 6. **Un negocio cerrado se puede reabrir hasta la fecha de borrado** (`inactivatedAt` + `CLOSED_BUSINESS_RETENTION_MONTHS`, 6 meses por defecto). Vuelve todo como estaba: clientes, deudas y equipo. Las invitaciones canceladas al cerrar no vuelven.
 7. **Un negocio cerrado no sale en `GET /business`**, porque la guardia de negocio rechaza cualquier operación sobre él. El dueño lo ve en `GET /business/closed`.
 
@@ -106,6 +106,15 @@ En los `BUSINESS_UPDATED` anteriores a esta revisión, el "anterior" guarda en r
   - vencido el plazo, solo se ofrece la descarga y se marca "Por eliminar";
   - al reabrir, queda como negocio activo.
 - **Cerrar el negocio:** el diálogo ya no dice "No se puede volver a abrir". Dice que se puede reabrir o descargar desde "Negocios cerrados" hasta que se elimine.
+
+## Pruebas automáticas (2026-11-28)
+
+Ver [pruebas](../pruebas.md). `test/business.db-spec.ts` (`npm run test:db`) son 34 pruebas contra `appuntao_test`. Encontraron dos fallas, ya corregidas:
+
+| Falla | Corrección |
+| --- | --- |
+| **Cerrar y reversar a la vez terminaban los dos bien:** el negocio quedaba cerrado con una deuda por cobrar. Un reverso vuelve a abrir una deuda pagada, y no esperaba al cierre. Se reprodujo con dos peticiones simultáneas, sin forzar nada, y pasaba igual con el reverso de un pago global | Los dos reversos toman el negocio con `FOR SHARE` antes de tocar las deudas, como fiar (`payments.service.ts`). Dos pruebas fuerzan el cruce; al quitar el bloqueo, fallan las dos |
+| `PATCH /business/:id` con `name: null` respondía 500 | 400 |
 
 ## Qué se verificó
 

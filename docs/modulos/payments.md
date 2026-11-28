@@ -103,6 +103,8 @@ El pago global responde `{ message, group: { id, totalAmount }, debtor: { id, na
 
 Cada operación corre en una transacción que primero bloquea las filas de las deudas que toca (`SELECT … FOR UPDATE`, siempre en orden de `id`). Abonos, descuentos, reversos, pagos globales y la anulación de `debts` toman el mismo bloqueo, así que sobre una misma deuda se aplican de a uno, y el orden fijo evita que dos transacciones se traben entre sí. El saldo se recalcula desde todos los movimientos de la deuda, no sumando sobre el anterior.
 
+Los reversos toman antes el negocio con `FOR SHARE` y fallan con 400 si está cerrado: un reverso vuelve a abrir una deuda pagada, y cerrar el negocio (que lo toma con `FOR UPDATE`) exige que no quede ninguna por cobrar. Ver [business](business.md#reglas-de-negocio).
+
 El reverso de un pago global primero **reclama** el grupo (`UPDATE … SET reversedAt WHERE reversedAt IS NULL`): de dos reversos simultáneos, el segundo sale ahí sin crear nada.
 
 ## Flujos
