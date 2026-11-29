@@ -17,6 +17,8 @@ export type TestApp = {
   prisma: PrismaService;
   /** Token de acceso válido para el usuario, como el que da el login. */
   tokenFor: (user: { id: string; role?: string }) => Promise<string>;
+  /** Access token del backoffice (`aud: 'backoffice'`), como el de su login. */
+  adminTokenFor: (user: { id: string; role?: string }) => Promise<string>;
   /**
    * Borra los conteos de los límites de intentos (`@Throttle`). Viven en
    * memoria y todas las pruebas llegan desde la misma IP: sin esto, los
@@ -85,6 +87,12 @@ export async function createTestApp(): Promise<TestApp> {
     prisma,
     tokenFor: (user) =>
       jwt.signAsync({ sub: user.id, role: user.role ?? 'USER' }),
+    adminTokenFor: (user) =>
+      jwt.signAsync({
+        sub: user.id,
+        role: user.role ?? 'ADMIN',
+        aud: 'backoffice',
+      }),
     resetLimits: () => {
       limits.storage.clear();
       limits.hitExpirations?.clear();

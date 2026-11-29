@@ -33,6 +33,10 @@ Cada módulo tiene su documento con propósito, alcance, endpoints, reglas de ne
 | `legal` | Documentos legales versionados (catálogo de tipos) y prueba de aceptación (Ley 1581) | [legal.md](modulos/legal.md) |
 | `account-lifecycle` | Desactivar y eliminar la cuenta, transferir y exportar negocios, tarea diaria de retención | [account-lifecycle.md](modulos/account-lifecycle.md) |
 
+## Backoffice
+
+Herramienta interna de soporte para las cuentas `ADMIN`. Va aparte de los módulos: ver [backoffice/README.md](backoffice/README.md) (decisiones y etapas) y [backoffice/etapa-1.md](backoffice/etapa-1.md) (diseño de la etapa 1, en revisión).
+
 ## Cómo mantener la documentación
 
 - Si cambias cómo funciona un módulo, actualiza su documento **en el mismo pull request**.

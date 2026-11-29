@@ -15,8 +15,19 @@ import { requestContextFrom } from 'src/common/decorators/request-context.decora
 import { normalizeLoginIdentifier } from 'src/common/validation/user-identifier';
 
 type LoginBody =
-  | { identifier?: unknown; deviceId?: unknown; deviceName?: unknown }
+  | {
+      identifier?: unknown;
+      email?: unknown;
+      deviceId?: unknown;
+      deviceName?: unknown;
+    }
   | undefined;
+
+/** Lo que se escribió para entrar: `identifier` en la app, `email` en el backoffice. */
+const typedIdentifier = (body: LoginBody): string | undefined => {
+  const value = body?.identifier ?? body?.email;
+  return typeof value === 'string' ? value : undefined;
+};
 
 @Injectable()
 export class LoginThrottlerGuard extends ThrottlerGuard {
@@ -35,10 +46,8 @@ export class LoginThrottlerGuard extends ThrottlerGuard {
     const body = req.body as LoginBody;
     // Normalizado: si no, cada forma de escribir el mismo dato tendría su
     // propio contador y el límite se esquivaría con espacios o con +57.
-    const identifier =
-      typeof body?.identifier === 'string'
-        ? normalizeLoginIdentifier(body.identifier)
-        : '';
+    const typed = typedIdentifier(body);
+    const identifier = typed ? normalizeLoginIdentifier(typed) : '';
     const ip = req.ip as string | undefined;
 
     return Promise.resolve(`${ip ?? 'unknown'}:${identifier}`);
@@ -61,8 +70,7 @@ export class LoginThrottlerGuard extends ThrottlerGuard {
 
       await this.authLog.record({
         event: AuthLogEvent.LOGIN_BLOCKED,
-        identifier:
-          typeof body?.identifier === 'string' ? body.identifier : undefined,
+        identifier: typedIdentifier(body),
         deviceId:
           typeof body?.deviceId === 'string' ? body.deviceId : undefined,
         deviceName:
