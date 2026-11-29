@@ -24,6 +24,24 @@ import {
   normalizeDocumentNumber,
 } from 'src/common/validation/contact.validators';
 
+/** Los datos de contacto que corrige el backoffice. */
+const CONTACT_FIELDS = [
+  'email',
+  'phone',
+  'documentType',
+  'documentNumber',
+] as const;
+
+export type ContactUpdate = Pick<
+  UpdateUserDto,
+  (typeof CONTACT_FIELDS)[number]
+>;
+
+/** Lo que cambió: valor anterior y nuevo de cada campo. */
+export type ContactDiff = Partial<
+  Record<(typeof CONTACT_FIELDS)[number], { from: string | null; to: string }>
+>;
+
 const ADMIN_ONLY_FIELDS = [
   'email',
   'phone',
@@ -192,6 +210,102 @@ export class UsersService {
     });
     if (!user) throw new NotFoundException('User not found');
 
+    const changes = this.buildChanges(user, data);
+
+    try {
+      return await this.prisma.user.update({
+        where: { id },
+        data: changes,
+        select: userSafeSelect,
+      });
+    } catch (error) {
+      throw this.uniqueViolation(error);
+    }
+  }
+
+  /**
+   * Corregir correo, celular o documento desde el backoffice. Mismas reglas
+   * que `update` para un ADMIN. `inTransaction` corre en la misma transacción
+   * que el cambio (el registro en `AdminAuditLog`): si falla uno, no queda el
+   * otro. Responde 400 si nada cambia.
+   */
+  async updateContact(
+    id: string,
+    data: ContactUpdate,
+    inTransaction: (
+      tx: Prisma.TransactionClient,
+      changed: ContactDiff,
+    ) => Promise<void>,
+  ): Promise<{ user: UserSafe; changed: ContactDiff }> {
+    const cleared = Object.entries(data)
+      .filter(([, value]) => value === null)
+      .map(([field]) => field);
+    if (cleared.length) {
+      throw new BadRequestException(
+        `Estos campos no se pueden dejar vacíos: ${cleared.join(', ')}`,
+      );
+    }
+
+    const before = await this.prisma.user.findUnique({
+      where: { id },
+      select: userSafeSelect,
+    });
+    if (!before) throw new NotFoundException('User not found');
+
+    const changes = this.buildChanges(before, data);
+    const changed: ContactDiff = {};
+    for (const field of CONTACT_FIELDS) {
+      const next = changes[field] as string | undefined;
+      if (next !== undefined && next !== before[field]) {
+        changed[field] = { from: before[field], to: next };
+      }
+    }
+    if (!Object.keys(changed).length) {
+      throw new BadRequestException('No hay cambios: los datos ya son esos');
+    }
+    // Solo lo que cambia; así un correo igual no queda sin verificar.
+    const toSave: Prisma.UserUpdateInput = Object.fromEntries(
+      Object.entries(changed).map(([field, diff]) => [field, diff.to]),
+    );
+    if (changed.email) toSave.emailVerifiedAt = null;
+
+    try {
+      const user = await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.user.update({
+          where: { id },
+          data: toSave,
+          select: userSafeSelect,
+        });
+        await inTransaction(tx, changed);
+        return updated;
+      });
+      return { user, changed };
+    } catch (error) {
+      throw this.uniqueViolation(error);
+    }
+  }
+
+  private uniqueViolation(error: unknown): unknown {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    ) {
+      const field = (error.meta?.target as string[])?.join(', ');
+      return new BadRequestException(
+        `Ya existe un usuario con el campo único: ${field}.`,
+      );
+    }
+    return error;
+  }
+
+  /**
+   * Los cambios a guardar, validados. El documento se valida como queda
+   * guardado: tipo y número pueden llegar por separado.
+   */
+  private buildChanges(
+    user: UserSafe,
+    data: UpdateUserDto,
+  ): Prisma.UserUpdateInput {
     const changes: Prisma.UserUpdateInput = { ...data };
 
     // Un correo nuevo hay que volver a verificarlo.
@@ -223,24 +337,7 @@ export class UsersService {
       }
     }
 
-    try {
-      return await this.prisma.user.update({
-        where: { id },
-        data: changes,
-        select: userSafeSelect,
-      });
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        const field = (error.meta?.target as string[])?.join(', ');
-        throw new BadRequestException(
-          `Ya existe un usuario con el campo único: ${field}.`,
-        );
-      }
-      throw error;
-    }
+    return changes;
   }
 
   async changePassword(

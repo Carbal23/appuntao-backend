@@ -12,6 +12,7 @@ import {
   InactivationSource,
   InvitationStatus,
   OwnershipTransferStatus,
+  Prisma,
   User,
 } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
@@ -184,11 +185,47 @@ export class AccountLifecycleService {
       AuthLogReason.DELETE_ACCOUNT,
       context,
     );
+    return this.scheduleDeletion(userId, {
+      acknowledgeBusinessClosure: dto.acknowledgeBusinessClosure,
+      source: 'SELF',
+      context,
+    });
+  }
+
+  /**
+   * Programa la eliminación, ya confirmada por quien la pide: la persona con
+   * su contraseña (`SELF`), un ADMIN con una solicitud de datos verificada
+   * (`ADMIN`) o la página pública con el código al correo (`WEB_FORM`). En
+   * todos los casos la persona puede cancelarla iniciando sesión dentro del
+   * plazo de gracia. `inTransaction` corre en la misma transacción.
+   */
+  async scheduleDeletion(
+    userId: string,
+    options: {
+      acknowledgeBusinessClosure?: boolean;
+      source: 'SELF' | 'ADMIN' | 'WEB_FORM';
+      context?: RequestContext;
+      inTransaction?: (tx: Prisma.TransactionClient) => Promise<void>;
+    },
+  ): Promise<{ message: string; deletionScheduledAt: Date }> {
+    const { source, context, inTransaction } = options;
+    const user = await this.requireUser(userId);
+    if (user.anonymizedAt) {
+      throw new BadRequestException('La cuenta fue eliminada');
+    }
+    if (user.deletionScheduledAt) {
+      throw new BadRequestException({
+        statusCode: 400,
+        error: 'ACCOUNT_DELETION_PENDING',
+        message: `La eliminación ya está programada para el ${formatDate(user.deletionScheduledAt)}.`,
+        deletionScheduledAt: user.deletionScheduledAt,
+      });
+    }
 
     // La eliminación nunca se bloquea por tener negocios, pero el dueño debe
     // confirmar que entiende que se cerrarán.
     const ownedBusinesses = await this.activeOwnedBusinesses(userId);
-    if (ownedBusinesses.length && !dto.acknowledgeBusinessClosure) {
+    if (ownedBusinesses.length && !options.acknowledgeBusinessClosure) {
       throw new BadRequestException({
         statusCode: 400,
         error: 'BUSINESS_CLOSURE_ACK_REQUIRED',
@@ -203,8 +240,10 @@ export class AccountLifecycleService {
       now.getTime() + this.gracePeriodDays * DAY_MS,
     );
 
-    await this.prisma.$transaction([
-      this.prisma.user.update({
+    // Queda como SELF aunque la programe un ADMIN: así la persona puede
+    // cancelarla iniciando sesión, como si la hubiera pedido desde la app.
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
         where: { id: userId },
         data: {
           inactivatedAt: now,
@@ -212,16 +251,22 @@ export class AccountLifecycleService {
           deletionRequestedAt: now,
           deletionScheduledAt,
         },
-      }),
-      this.prisma.refreshToken.deleteMany({ where: { userId } }),
-    ]);
+      });
+      await tx.refreshToken.deleteMany({ where: { userId } });
+      await inTransaction?.(tx);
+    });
 
     await this.authLog.record({
       event: AuthLogEvent.ACCOUNT_DELETION_REQUESTED,
       userId,
-      reason: ownedBusinesses.length
-        ? AuthLogReason.BUSINESS_CLOSURE_ACKNOWLEDGED
-        : undefined,
+      reason:
+        source === 'ADMIN'
+          ? AuthLogReason.BY_ADMIN
+          : source === 'WEB_FORM'
+            ? AuthLogReason.BY_WEB_FORM
+            : ownedBusinesses.length
+              ? AuthLogReason.BUSINESS_CLOSURE_ACKNOWLEDGED
+              : undefined,
       context,
     });
 
@@ -233,10 +278,12 @@ export class AccountLifecycleService {
 
   // -------------------------------------------- acciones de administrador
 
+  /** `inTransaction` corre en la misma transacción (el registro del backoffice). */
   async deactivateByAdmin(
     targetId: string,
     actorId: string,
     context?: RequestContext,
+    inTransaction?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<{ message: string }> {
     if (targetId === actorId) {
       throw new BadRequestException(
@@ -248,8 +295,8 @@ export class AccountLifecycleService {
       throw new BadRequestException('La cuenta fue eliminada');
     }
 
-    await this.prisma.$transaction([
-      this.prisma.user.update({
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
         where: { id: targetId },
         data: {
           inactivatedAt: user.inactivatedAt ?? new Date(),
@@ -259,9 +306,10 @@ export class AccountLifecycleService {
           deletionRequestedAt: null,
           deletionScheduledAt: null,
         },
-      }),
-      this.prisma.refreshToken.deleteMany({ where: { userId: targetId } }),
-    ]);
+      });
+      await tx.refreshToken.deleteMany({ where: { userId: targetId } });
+      await inTransaction?.(tx);
+    });
 
     await this.authLog.record({
       event: AuthLogEvent.ACCOUNT_DEACTIVATED,
@@ -276,6 +324,7 @@ export class AccountLifecycleService {
   async reactivateByAdmin(
     targetId: string,
     context?: RequestContext,
+    inTransaction?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<{ message: string }> {
     const user = await this.requireUser(targetId);
     if (user.anonymizedAt) {
@@ -292,9 +341,12 @@ export class AccountLifecycleService {
       );
     }
 
-    await this.prisma.user.update({
-      where: { id: targetId },
-      data: { inactivatedAt: null, inactivatedBy: null },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: targetId },
+        data: { inactivatedAt: null, inactivatedBy: null },
+      });
+      await inTransaction?.(tx);
     });
 
     await this.authLog.record({

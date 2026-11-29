@@ -1,6 +1,6 @@
 # Backoffice, etapa 1: soporte
 
-**Estado:** diseño aprobado (2026-11-28), en desarrollo. Hecho: migración, separación de tokens app/backoffice, `tokensValidAfter` y sesión del backoffice (login, refresh, logout, `me`). Falta: personas, acciones, solicitudes de datos, página pública y script de roles (ver [Orden de trabajo](#orden-de-trabajo)).
+**Estado:** diseño aprobado (2026-11-28), en desarrollo. Hecho: migración, separación de tokens app/backoffice, `tokensValidAfter`, sesión del backoffice (entregada en development, develop 80801e0), y en `feature/backoffice-admin` sin entregar: búsqueda, ficha, eventos, historial y las acciones sobre personas (corregir datos, cerrar sesiones, desactivar, reactivar, programar la eliminación). Falta: solicitudes de datos, página pública, script de roles y quitar las rutas viejas de `users` (ver [Orden de trabajo](#orden-de-trabajo)).
 **Código previsto:** `src/admin/` (backend) y el repo `appuntao-backoffice` (frontend).
 **Rama:** `feature/backoffice-admin`.
 

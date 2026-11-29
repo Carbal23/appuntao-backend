@@ -7,6 +7,12 @@ import { AdminAuthController } from './auth/admin-auth.controller';
 import { AdminAuthService } from './auth/admin-auth.service';
 import { AdminJwtStrategy } from './auth/admin-jwt.strategy';
 import { AdminOriginGuard } from './auth/admin-origin.guard';
+import { AdminAuditService } from './audit/admin-audit.service';
+import { AdminPeopleController } from './people/admin-people.controller';
+import { AdminPeopleService } from './people/admin-people.service';
+import { AdminPeopleActionsService } from './people/admin-people-actions.service';
+import { UsersModule } from 'src/users/users.module';
+import { EmailProvider } from 'src/providers/email.provider';
 
 /**
  * Backoffice: rutas `/api/admin/*` para el equipo de APPUNTAO. No escribe en
@@ -19,8 +25,17 @@ import { AdminOriginGuard } from './auth/admin-origin.guard';
     AuthLogModule,
     AccountLifecycleModule,
     EmailVerificationModule,
+    UsersModule,
   ],
-  providers: [AdminAuthService, AdminJwtStrategy, AdminOriginGuard],
-  controllers: [AdminAuthController],
+  providers: [
+    AdminAuthService,
+    AdminJwtStrategy,
+    AdminOriginGuard,
+    AdminAuditService,
+    AdminPeopleService,
+    AdminPeopleActionsService,
+    EmailProvider,
+  ],
+  controllers: [AdminAuthController, AdminPeopleController],
 })
 export class AdminModule {}

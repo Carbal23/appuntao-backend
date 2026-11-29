@@ -217,6 +217,35 @@ export class EmailProvider {
     });
   }
 
+  /**
+   * Soporte cambió el correo de la cuenta. Se envía al correo anterior y al
+   * nuevo: si la persona no lo pidió, se entera por los dos lados.
+   */
+  async sendEmailChangedBySupportNotice(to: string, newEmail: string) {
+    const heading = 'Cambiamos el correo de tu cuenta';
+    const intro = `El equipo de soporte de Appuntao cambi&oacute; el correo de tu cuenta a <strong>${escapeHtml(newEmail)}</strong>. Desde ahora, los c&oacute;digos y avisos llegan ah&iacute;. <strong>Si no lo pediste</strong>, responde a este correo o escr&iacute;benos para revisarlo.`;
+
+    return this.resend.emails.send({
+      from: this.from,
+      to,
+      subject: 'Cambiamos el correo de tu cuenta de Appuntao',
+      html: this.renderNotice({
+        heading,
+        intro,
+        footer:
+          'Recibes este correo por la seguridad de tu cuenta de Appuntao.',
+      }),
+      text: [
+        heading,
+        '',
+        `El equipo de soporte de Appuntao cambió el correo de tu cuenta a ${newEmail}. Desde ahora, los códigos y avisos llegan ahí.`,
+        'Si no lo pediste, responde a este correo o escríbenos para revisarlo.',
+        '',
+        'Appuntao',
+      ].join('\n'),
+    });
+  }
+
   /* ── Plantilla ────────────────────────────────────────────────────────── */
 
   /** Cabecera de marca: logo alojado si hay `LOGO_URL`, si no, el wordmark. */

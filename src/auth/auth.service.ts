@@ -492,6 +492,40 @@ export class AuthService {
   }
 
   /**
+   * Cierra todas las sesiones de la app de una cuenta, desde el backoffice:
+   * borra sus refresh tokens de la app y, con `tokensValidAfter`, el access
+   * token que tenga en uso deja de servir en la siguiente petición.
+   * `tokensValidAfter` se pone en el segundo siguiente porque el `iat` del
+   * JWT va en segundos: un token emitido en el mismo segundo tampoco sirve.
+   */
+  async revokeAppSessions(
+    userId: string,
+    context?: RequestContext,
+    inTransaction?: (tx: Prisma.TransactionClient) => Promise<void>,
+  ): Promise<{ closed: number }> {
+    const validAfter = new Date((Math.floor(Date.now() / 1000) + 1) * 1000);
+    const closed = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.refreshToken.deleteMany({
+        where: { userId, audience: RefreshTokenAudience.APP },
+      });
+      await tx.user.update({
+        where: { id: userId },
+        data: { tokensValidAfter: validAfter },
+      });
+      await inTransaction?.(tx);
+      return count;
+    });
+
+    await this.authLog.record({
+      event: AuthLogEvent.LOGOUT_ALL_DEVICES,
+      userId,
+      reason: AuthLogReason.BY_ADMIN,
+      context,
+    });
+    return { closed };
+  }
+
+  /**
    * Cierra la sesión (la familia) de un refresh token activo de esa
    * audiencia. Devuelve el token, o `null` si no había sesión que cerrar.
    */
