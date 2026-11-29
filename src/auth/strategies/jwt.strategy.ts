@@ -5,7 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { AuthService } from '../auth.service';
 import { Request } from 'express';
 import { IJwtPayload } from '../interfaces/jwt-payload.interface';
-import { UserSafe } from 'src/users/user.select';
+import { toUserSafe, UserSafe } from 'src/users/user.select';
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   constructor(
@@ -30,8 +30,13 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     super(options);
   }
 
+  /**
+   * Un token del backoffice no sirve en la app. Tampoco uno emitido antes de
+   * que un ADMIN cerrara las sesiones de la cuenta.
+   */
   async validate(payload: IJwtPayload): Promise<UserSafe | null> {
-    const user = await this.authService.getUserSafeById(payload.sub);
-    return user;
+    if (payload.aud !== undefined && payload.aud !== 'app') return null;
+    const user = await this.authService.userForAccessToken(payload);
+    return user && toUserSafe(user);
   }
 }

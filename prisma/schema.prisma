@@ -26,6 +26,7 @@ model User {
   deletionScheduledAt DateTime?
   anonymizedAt        DateTime?
   emailVerifiedAt     DateTime?
+  tokensValidAfter    DateTime?
   businesses      Business[]     @relation("OwnerBusinesses")
   businessUsers   BusinessUser[]
   createdDebts    Debt[]         @relation("UserCreatedDebts")
@@ -211,9 +212,11 @@ model RefreshToken {
   deviceId   String? 
   deviceName String? 
   deviceInfo String? 
+  audience   RefreshTokenAudience @default(APP)
   user       User     @relation(fields: [userId], references: [id])
 
   @@index([userId])
+  @@index([userId, audience])
   @@index([familyId])
   @@index([userId, deviceId])
 }
@@ -289,6 +292,14 @@ enum AuthLogEvent {
   EMAIL_VERIFICATION_FAILED
   EMAIL_VERIFICATION_BLOCKED
   EMAIL_VERIFIED
+  BACKOFFICE_LOGIN_SUCCESS
+  BACKOFFICE_LOGIN_FAILED
+  BACKOFFICE_LOGOUT
+}
+
+enum RefreshTokenAudience {
+  APP
+  BACKOFFICE
 }
 
 enum InactivationSource {
@@ -417,4 +428,92 @@ enum InvitationStatus {
 enum InvitationType {
   DEBTOR
   BUSINESS_USER
+}
+
+model AdminAuditLog {
+  id            String      @id @default(uuid())
+  adminId       String?
+  action        AdminAction
+  targetUserId  String?
+  dataRequestId String?
+  reason        String?
+  meta          Json?
+  ipAddress     String?
+  userAgent     String?
+  createdAt     DateTime    @default(now())
+
+  @@index([targetUserId, createdAt])
+  @@index([adminId, createdAt])
+  @@index([dataRequestId])
+  @@index([createdAt])
+}
+
+enum AdminAction {
+  USER_SEARCHED
+  USER_VIEWED
+  USER_AUTH_EVENTS_VIEWED
+  USER_CONTACT_UPDATED
+  USER_SESSIONS_REVOKED
+  USER_DEACTIVATED
+  USER_REACTIVATED
+  USER_DELETION_SCHEDULED
+  DATA_REQUEST_CREATED
+  DATA_REQUEST_VIEWED
+  DATA_REQUEST_ASSIGNED
+  DATA_REQUEST_RESOLVED
+  DATA_REQUEST_REJECTED
+  ADMIN_ROLE_GRANTED
+  ADMIN_ROLE_REVOKED
+}
+
+model DataRequest {
+  id                   String             @id @default(uuid())
+  number               Int                @unique @default(autoincrement())
+  type                 DataRequestType
+  status               DataRequestStatus
+  channel              DataRequestChannel
+  userId               String?
+  contactEmail         String?
+  contactPhone         String?
+  requesterName        String?
+  description          String?
+  identityVerification String?
+  verifiedAt           DateTime?
+  codeHash             String?
+  codeExpiresAt        DateTime?
+  codeAttempts         Int                @default(0)
+  createdById          String?
+  assignedToId         String?
+  resolution           String?
+  dueAt                DateTime?
+  resolvedAt           DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@index([status, dueAt])
+  @@index([userId])
+  @@index([contactEmail, status])
+}
+
+enum DataRequestType {
+  ACCESS
+  RECTIFICATION
+  DELETION
+  REVOCATION
+  OTHER
+}
+
+enum DataRequestStatus {
+  PENDING_VERIFICATION
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
+enum DataRequestChannel {
+  WEB_FORM
+  EMAIL
+  PHONE
+  OTHER
 }

@@ -42,4 +42,8 @@ export enum AuthLogReason {
   DAILY_LIMIT = 'DAILY_LIMIT',
   // Login con contraseña correcta, pero sin verificar el correo.
   EMAIL_NOT_VERIFIED = 'EMAIL_NOT_VERIFIED',
+  // Login del backoffice con la contraseña correcta, pero la cuenta no es ADMIN.
+  NOT_ADMIN = 'NOT_ADMIN',
+  // La eliminación se pidió desde la página pública.
+  BY_WEB_FORM = 'BY_WEB_FORM',
 }

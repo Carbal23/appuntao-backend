@@ -15,6 +15,7 @@ import { HealthModule } from './health/health.module';
 import { LegalModule } from './legal/legal.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AccountLifecycleModule } from './account-lifecycle/account-lifecycle.module';
+import { AdminModule } from './admin/admin.module';
 
 @Global()
 @Module({
@@ -38,6 +39,7 @@ import { AccountLifecycleModule } from './account-lifecycle/account-lifecycle.mo
     LegalModule,
     ScheduleModule.forRoot(),
     AccountLifecycleModule,
+    AdminModule,
   ],
   controllers: [],
   providers: [],

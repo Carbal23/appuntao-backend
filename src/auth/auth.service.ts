@@ -10,7 +10,13 @@ import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { LoginDto } from './dto/login.dto';
 import { TokenResponseDto } from './dto/token-response.dto';
-import { AuthLogEvent, Prisma, RefreshToken, User } from '@prisma/client';
+import {
+  AuthLogEvent,
+  Prisma,
+  RefreshToken,
+  RefreshTokenAudience,
+  User,
+} from '@prisma/client';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import type { IJwtPayload } from './interfaces/jwt-payload.interface';
 import { UserSafe, userSafeSelect } from 'src/users/user.select';
@@ -31,6 +37,14 @@ import { EmailVerificationService } from 'src/email-verification/email-verificat
  * cerrar la sesión. Pasado este margen, la reutilización cierra la sesión.
  */
 const REFRESH_REUSE_GRACE_MS = 30_000;
+
+/** Dónde sirve un token: la app o el backoffice. Va en el `aud` del JWT. */
+export type TokenAudience = 'app' | 'backoffice';
+
+const REFRESH_AUDIENCE: Record<TokenAudience, RefreshTokenAudience> = {
+  app: RefreshTokenAudience.APP,
+  backoffice: RefreshTokenAudience.BACKOFFICE,
+};
 
 /**
  * Hash bcrypt de una contraseña cualquiera, con el mismo costo que las reales.
@@ -85,13 +99,50 @@ export class AuthService {
     };
   }
 
-  private get accessTokenExpiresIn(): string {
-    return this.config.getOrThrow<string>('jwt.expiresIn');
+  /** Comprueba la contraseña. También la usa el login del backoffice. */
+  checkCredentials(identifier: string, password: string) {
+    return this.validateCredentials(identifier, password);
   }
 
-  private signAccessToken(user: User) {
+  accessTokenExpiresInFor(audience: TokenAudience): string {
+    return audience === 'backoffice'
+      ? this.config.getOrThrow<string>('admin.jwtExpiresIn')
+      : this.config.getOrThrow<string>('jwt.expiresIn');
+  }
+
+  private get accessTokenExpiresIn(): string {
+    return this.accessTokenExpiresInFor('app');
+  }
+
+  /**
+   * El `aud` separa los tokens de la app de los del backoffice: cada
+   * estrategia rechaza los del otro (ver docs/backoffice/etapa-1.md).
+   */
+  signAccessToken(user: User, audience: TokenAudience = 'app') {
     const payload: IJwtPayload = { sub: user.id, role: user.role };
-    return this.jwtService.signAsync(payload);
+    return this.jwtService.signAsync(
+      { ...payload, aud: audience },
+      { expiresIn: this.accessTokenExpiresInFor(audience) },
+    );
+  }
+
+  /**
+   * El usuario del access token, si el token sigue sirviendo: la cuenta
+   * existe, no está inactivada y el token se emitió después del último
+   * "cerrar sesiones" (`tokensValidAfter`).
+   */
+  async userForAccessToken(payload: IJwtPayload): Promise<User | null> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: payload.sub, inactivatedAt: null, anonymizedAt: null },
+    });
+    if (!user) return null;
+    if (
+      user.tokensValidAfter &&
+      (payload.iat ?? 0) < Math.floor(user.tokensValidAfter.getTime() / 1000)
+    ) {
+      return null;
+    }
+    return user;
   }
 
   private hashToken(rawToken: string) {
@@ -110,8 +161,13 @@ export class AuthService {
     return { userId, rawToken };
   }
 
+  /**
+   * Un refresh token solo se encuentra en su audiencia: el de la app no sirve
+   * en el backoffice ni al revés.
+   */
   private async findRefreshToken(
     presentedRefreshToken: string,
+    audience: TokenAudience = 'app',
   ): Promise<RefreshToken | null> {
     const { userId, rawToken } = this.parseRefreshToken(presentedRefreshToken);
 
@@ -119,11 +175,35 @@ export class AuthService {
       where: { tokenHash: this.hashToken(rawToken) },
     });
 
-    return token && token.userId === userId ? token : null;
+    return token &&
+      token.userId === userId &&
+      token.audience === REFRESH_AUDIENCE[audience]
+      ? token
+      : null;
   }
 
   private isActive(token: RefreshToken) {
     return !token.rotatedAt && token.expiresAt > new Date();
+  }
+
+  /**
+   * Vencimiento de una sesión nueva. En la app se cuenta de nuevo en cada
+   * renovación; en el backoffice la rotación conserva el de la sesión, así que
+   * dura `ADMIN_REFRESH_TOKEN_HOURS` desde el login aunque se renueve.
+   */
+  private newSessionExpiry(audience: TokenAudience): Date {
+    const ms =
+      audience === 'backoffice'
+        ? this.config.getOrThrow<number>('admin.refreshTokenHours') *
+          60 *
+          60 *
+          1000
+        : this.config.getOrThrow<number>('jwt.refreshTokenExpiresDays') *
+          24 *
+          60 *
+          60 *
+          1000;
+    return new Date(Date.now() + ms);
   }
 
   private async issueRefreshToken(
@@ -131,8 +211,9 @@ export class AuthService {
     userId: string,
     familyId: string,
     device: Device,
+    audience: TokenAudience = 'app',
+    expiresAt: Date = this.newSessionExpiry(audience),
   ) {
-    const days = this.config.getOrThrow<number>('jwt.refreshTokenExpiresDays');
     const rawToken = randomBytes(64).toString('hex');
 
     const token = await db.refreshToken.create({
@@ -140,20 +221,46 @@ export class AuthService {
         userId,
         familyId,
         tokenHash: this.hashToken(rawToken),
-        expiresAt: new Date(Date.now() + days * 24 * 60 * 60 * 1000),
+        expiresAt,
         deviceId: device.deviceId,
         deviceName: device.deviceName,
+        audience: REFRESH_AUDIENCE[audience],
       },
     });
 
     return { token, refreshToken: `${userId}.${rawToken}` };
   }
 
+  /**
+   * Abre una sesión del backoffice: una familia nueva, sin dispositivo. Borra
+   * de paso las sesiones vencidas del usuario.
+   */
+  async openBackofficeSession(user: User) {
+    await this.prisma.refreshToken.deleteMany({
+      where: { userId: user.id, expiresAt: { lte: new Date() } },
+    });
+    const { token, refreshToken } = await this.issueRefreshToken(
+      this.prisma,
+      user.id,
+      randomUUID(),
+      { deviceId: null, deviceName: 'Backoffice' },
+      'backoffice',
+    );
+    return {
+      accessToken: await this.signAccessToken(user, 'backoffice'),
+      refreshToken,
+      refreshTokenExpiresAt: token.expiresAt,
+    };
+  }
+
   private async createRefreshToken(userId: string, device: Device) {
     await this.prisma.refreshToken.deleteMany({
       where: {
         userId,
-        OR: [{ deviceId: device.deviceId }, { expiresAt: { lte: new Date() } }],
+        OR: [
+          { deviceId: device.deviceId, audience: RefreshTokenAudience.APP },
+          { expiresAt: { lte: new Date() } },
+        ],
       },
     });
 
@@ -290,7 +397,51 @@ export class AuthService {
     deviceId?: string,
     context?: RequestContext,
   ): Promise<TokenResponseDto> {
-    const token = await this.findRefreshToken(presentedRefreshToken);
+    const { user, next } = await this.rotateRefreshToken(
+      presentedRefreshToken,
+      'app',
+      {
+        deviceId,
+        context,
+        assertUser: (candidate) => {
+          // Una sesión abierta antes de exigir la verificación tampoco se
+          // renueva.
+          if (this.emailVerification.isPending(candidate)) {
+            throw new UnauthorizedException(
+              'Confirma tu correo para seguir usando la app. Inicia sesión de nuevo.',
+            );
+          }
+        },
+      },
+    );
+
+    return {
+      user: serializeUser(user),
+      accessToken: await this.signAccessToken(user),
+      accessTokenExpiresIn: this.accessTokenExpiresIn,
+      refreshToken: next.refreshToken,
+      refreshTokenExpiresAt: next.token.expiresAt.toISOString(),
+      pendingLegalDocuments: await this.pendingLegalDocuments(user.id),
+    };
+  }
+
+  /**
+   * Rotación del refresh token, la misma para la app y el backoffice: el
+   * token usado deja de servir y se emite otro en la misma familia. Reusar
+   * uno ya rotado (pasado el margen) cierra la familia.
+   */
+  async rotateRefreshToken(
+    presentedRefreshToken: string,
+    audience: TokenAudience,
+    options: {
+      deviceId?: string;
+      context?: RequestContext;
+      /** Reglas propias de cada audiencia; lanza si el usuario no puede seguir. */
+      assertUser?: (user: User) => void;
+    } = {},
+  ) {
+    const { deviceId, context, assertUser } = options;
+    const token = await this.findRefreshToken(presentedRefreshToken, audience);
 
     if (
       !token ||
@@ -308,12 +459,7 @@ export class AuthService {
       where: { id: token.userId, inactivatedAt: null },
     });
     if (!user) throw new UnauthorizedException('Usuario no encontrado');
-    // Una sesión abierta antes de exigir la verificación tampoco se renueva.
-    if (this.emailVerification.isPending(user)) {
-      throw new UnauthorizedException(
-        'Confirma tu correo para seguir usando la app. Inicia sesión de nuevo.',
-      );
-    }
+    assertUser?.(user);
 
     const next = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.refreshToken.updateMany({
@@ -332,20 +478,33 @@ export class AuthService {
         },
       });
 
-      return this.issueRefreshToken(tx, token.userId, token.familyId, {
-        deviceId: token.deviceId,
-        deviceName: token.deviceName,
-      });
+      return this.issueRefreshToken(
+        tx,
+        token.userId,
+        token.familyId,
+        { deviceId: token.deviceId, deviceName: token.deviceName },
+        audience,
+        audience === 'backoffice' ? token.expiresAt : undefined,
+      );
     });
 
-    return {
-      user: serializeUser(user),
-      accessToken: await this.signAccessToken(user),
-      accessTokenExpiresIn: this.accessTokenExpiresIn,
-      refreshToken: next.refreshToken,
-      refreshTokenExpiresAt: next.token.expiresAt.toISOString(),
-      pendingLegalDocuments: await this.pendingLegalDocuments(user.id),
-    };
+    return { user, next };
+  }
+
+  /**
+   * Cierra la sesión (la familia) de un refresh token activo de esa
+   * audiencia. Devuelve el token, o `null` si no había sesión que cerrar.
+   */
+  async closeSession(
+    presentedRefreshToken: string,
+    audience: TokenAudience,
+  ): Promise<RefreshToken | null> {
+    const found = await this.findRefreshToken(presentedRefreshToken, audience);
+    if (!found || !this.isActive(found)) return null;
+    await this.prisma.refreshToken.deleteMany({
+      where: { familyId: found.familyId },
+    });
+    return found;
   }
 
   async logout(
