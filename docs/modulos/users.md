@@ -10,10 +10,11 @@ Registro y gestión de las cuentas de usuario: crear la cuenta con su aceptació
 
 **Hace:**
 - Registro público con validación y normalización de datos, y registro de las aceptaciones legales en la misma transacción.
-- Consulta y edición del propio usuario. Un `ADMIN` de plataforma puede ver y editar a cualquiera.
+- Consulta y edición del propio usuario (solo sus nombres). El equipo de soporte ve y corrige a las personas desde el [backoffice](../backoffice/etapa-1.md), no desde aquí.
 - Cambio de contraseña, que cierra todas las sesiones.
 - Dashboard: negocios propios, negocios donde trabaja y negocios donde es cliente.
-- Expone las rutas de ciclo de vida de la cuenta (`/users/me/deactivate`, `/users/me/deletion`, `/users/:id/inactivate`...). La lógica está en `account-lifecycle` ([account-lifecycle.md](account-lifecycle.md)).
+- Expone las rutas de ciclo de vida de la propia cuenta (`/users/me/deactivate`, `/users/me/deletion`). La lógica está en `account-lifecycle` ([account-lifecycle.md](account-lifecycle.md)).
+- `updateContact`: la corrección de correo, celular y documento que usa el backoffice, con las mismas reglas que el registro.
 
 **No hace:**
 - Login ni sesiones: [`auth`](auth.md).
@@ -41,7 +42,7 @@ Registro y gestión de las cuentas de usuario: crear la cuenta con su aceptació
 | `email` | **Obligatorio** y único | En minúsculas |
 | `phone` | **Obligatorio** y único. Celular (`3XXXXXXXXX`) o fijo (`60XXXXXXXX`) de Colombia | 10 dígitos, sin `+57` ni espacios |
 | `password` | Mínimo 8 caracteres y máximo 72 bytes, con al menos una letra y un número | Hash bcrypt |
-| `role` | El registro siempre crea `USER`. Solo un `ADMIN` puede cambiarlo | `USER` o `ADMIN` |
+| `role` | El registro siempre crea `USER`. Se cambia solo con el script `admin:grant` (ver [backoffice](../backoffice/etapa-1.md#crear-el-primer-admin)) | `USER` o `ADMIN` |
 
 La normalización hace que el mismo correo o teléfono no quede registrado dos veces con distinta escritura, y que el login los encuentre se escriban como se escriban.
 
@@ -56,18 +57,15 @@ Las respuestas nunca incluyen la contraseña ni los campos de estado interno: se
 | Método | Ruta | Acceso | Qué hace |
 | --- | --- | --- | --- |
 | `POST` | `/api/users` | Público. 10 por hora por IP | Registrar un usuario |
-| `GET` | `/api/users` | `ADMIN` | Listar usuarios activos |
-| `GET` | `/api/users/:id` | El propio usuario o `ADMIN` | Ver un usuario |
-| `PATCH` | `/api/users/:id` | El propio usuario (solo nombres) o `ADMIN` (todo) | Editar un usuario |
+| `GET` | `/api/users/:id` | El propio usuario | Ver el propio usuario |
+| `PATCH` | `/api/users/:id` | El propio usuario (solo nombres) | Editar el propio usuario |
 | `PATCH` | `/api/users/me/password` | Autenticado | Cambiar la contraseña |
 | `GET` | `/api/users/me/dashboard` | Autenticado | Negocios del usuario |
 | `POST` | `/api/users/me/deactivate` | Autenticado | Desactivar la propia cuenta → `account-lifecycle` |
 | `GET` | `/api/users/me/deletion-preview` | Autenticado | Qué pasará si elimina la cuenta → `account-lifecycle` |
 | `POST` | `/api/users/me/deletion` | Autenticado | Solicitar la eliminación → `account-lifecycle` |
-| `PATCH` | `/api/users/:id/inactivate` | `ADMIN` | Desactivar a un usuario → `account-lifecycle` |
-| `PATCH` | `/api/users/:id/reactivate` | `ADMIN` | Reactivar a un usuario → `account-lifecycle` |
 
-"Acceso `ADMIN`" se refiere al rol de **plataforma** (`User.role`), no al rol dentro de un negocio.
+**Se quitaron el 2026-11-28** `GET /api/users` (listar), `PATCH /api/users/:id/inactivate` y `/reactivate`, y la parte de `ADMIN` de `GET` y `PATCH /api/users/:id`. La app no las usaba. Ahora todo eso se hace desde el [backoffice](../backoffice/etapa-1.md) (`/api/admin/users`), con su propio login, motivo obligatorio y registro de cada consulta y cambio. Un token de la app, aunque sea de una cuenta `ADMIN`, ya no ve ni edita a otras personas.
 
 ## Flujos
 
@@ -84,9 +82,8 @@ Las respuestas nunca incluyen la contraseña ni los campos de estado interno: se
 
 ### Edición
 
-- El propio usuario solo puede cambiar `firstName` y `lastName`. Si envía correo, teléfono, documento o rol, responde 403.
-- Un `ADMIN` puede cambiar todos esos campos, pero ninguno se puede vaciar: enviar `null` en cualquier campo responde 400. Si cambia el correo, queda sin verificar (`emailVerifiedAt: null`).
-- El documento se valida como queda guardado: si llega solo el número, con el tipo que ya tenía; si llega solo el tipo, con el número que ya tenía. Pasar a `NIT` una cédula de 7 dígitos responde 400.
+- Solo el propio usuario, y solo `firstName` y `lastName`. Si envía correo, teléfono o documento responde 403 ("Estos datos los corrige soporte"); `role` ya no está en el DTO y responde 400. Ningún campo se puede vaciar: `null` responde 400.
+- **Corrección por soporte** (`updateContact`, desde `PATCH /api/admin/users/:id/contact`): correo, celular, tipo y número de documento, con motivo. Ninguno se puede vaciar. Si cambia el correo, queda sin verificar (`emailVerifiedAt: null`) y se avisa al correo anterior y al nuevo. El documento se valida como queda guardado: si llega solo el número, con el tipo que ya tenía; si llega solo el tipo, con el número que ya tenía. Pasar a `NIT` una cédula de 7 dígitos responde 400. El cambio y su registro en `AdminAuditLog` van en la misma transacción.
 - **Por qué el usuario no cambia su correo ni su teléfono:** deciden qué invitaciones ve y a dónde llega el código para recuperar la contraseña. Cambiarlos sin verificar el dato nuevo le daría la cuenta a quien tenga la sesión abierta. Cuando se permita, el correo nuevo se confirmará con la contraseña y con un código.
 - La contraseña no se cambia por aquí (va por `/me/password`), y las aceptaciones legales tampoco (van por `/legal/accept`).
 
@@ -126,18 +123,18 @@ El access token en uso sigue funcionando hasta que venza. Después, el usuario d
 | Código | Cuándo |
 | --- | --- |
 | 400 | Datos inválidos; correo, teléfono o documento ya registrados; contraseña actual incorrecta |
-| 403 | Ver o editar a otro usuario sin ser `ADMIN`; editar campos reservados al `ADMIN` |
+| 403 | Ver o editar a otro usuario; editar correo, teléfono o documento (los corrige soporte) |
 | 404 | Usuario no encontrado |
 | 429 | Límite de registro superado |
 | 503 | Registro sin documentos legales vigentes publicados |
 
 ## Pruebas automáticas (2026-11-28)
 
-`test/users.db-spec.ts` (`npm run test:db`) son 35 pruebas contra `appuntao_test` (ver [pruebas](../pruebas.md)). Encontraron una falla, ya corregida:
+`test/users.db-spec.ts` (`npm run test:db`) son las pruebas contra `appuntao_test` (ver [pruebas](../pruebas.md)). La corrección de datos por soporte se prueba en `test/admin.db-spec.ts`. Encontraron una falla, ya corregida:
 
 | Falla | Corrección |
 | --- | --- |
-| Un `ADMIN` podía guardar un documento que no cumple la regla de su tipo: `AB12` en una cédula, o pasar a `NIT` una cédula de 7 dígitos. Si llegaba solo el número, el DTO no conocía el tipo y no lo validaba | Se valida la pareja tipo-número como queda guardada, igual que en [debtors](debtors.md). La app no edita estos campos: solo los cambia un `ADMIN` por la API |
+| Un `ADMIN` podía guardar un documento que no cumple la regla de su tipo: `AB12` en una cédula, o pasar a `NIT` una cédula de 7 dígitos. Si llegaba solo el número, el DTO no conocía el tipo y no lo validaba | Se valida la pareja tipo-número como queda guardada, igual que en [debtors](debtors.md). Hoy esa corrección la hace soporte desde el backoffice |
 
 ## Decisiones y pendientes
 

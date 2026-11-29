@@ -12,6 +12,7 @@ import {
   createDebtor,
   createUser,
 } from './db/factories';
+import { AccountLifecycleService } from 'src/account-lifecycle/account-lifecycle.service';
 import { AdminAuditService } from 'src/admin/audit/admin-audit.service';
 import { createTestApp, resetDatabase, TestApp } from './db/test-app';
 
@@ -1107,6 +1108,443 @@ describe('Backoffice (base real)', () => {
           })
           .expect(200);
       });
+    });
+  });
+
+  describe('Solicitudes de datos', () => {
+    const VERIFIED = 'Escribió desde el correo de la cuenta';
+
+    async function requests() {
+      const base = await scenario();
+      const token = await t.adminTokenFor(base.admin);
+      const as = (bearer = token) => ({
+        post: (url: string, payload: object = {}) =>
+          api()
+            .post(url)
+            .set('Authorization', `Bearer ${bearer}`)
+            .send(payload),
+        get: (url: string) =>
+          api().get(url).set('Authorization', `Bearer ${bearer}`),
+      });
+      const create = (payload: object = {}) =>
+        as().post('/api/admin/data-requests', {
+          type: 'ACCESS',
+          channel: 'EMAIL',
+          userId: base.user.id,
+          description: 'Quiere saber qué datos tenemos de ella',
+          identityVerification: VERIFIED,
+          ...payload,
+        });
+      return { ...base, token, as, create };
+    }
+
+    describe('POST /api/admin/data-requests', () => {
+      it('registra la solicitud abierta, verificada, con su plazo y en el historial', async () => {
+        const { create, admin, user } = await requests();
+
+        const res = await create().expect(201);
+
+        const created = body(res);
+        expect(created).toMatchObject({
+          type: 'ACCESS',
+          status: 'OPEN',
+          channel: 'EMAIL',
+          userId: user.id,
+          createdById: admin.id,
+          identityVerification: VERIFIED,
+        });
+        expect(created.number).toEqual(expect.any(Number));
+        expect(created.codeHash).toBeUndefined();
+        // 10 días hábiles: entre 14 y 16 días de calendario.
+        const days =
+          (new Date(created.dueAt as string).getTime() - Date.now()) /
+          86_400_000;
+        expect(days).toBeGreaterThan(13);
+        expect(days).toBeLessThan(17);
+        expect(
+          await t.prisma.adminAuditLog.findMany({
+            where: { dataRequestId: created.id as string },
+            select: { action: true },
+          }),
+        ).toEqual([{ action: AdminAction.DATA_REQUEST_CREATED }]);
+      });
+
+      it.each([
+        ['sin cómo se verificó la identidad', { identityVerification: '' }],
+        ['por el canal de la página web', { channel: 'WEB_FORM' }],
+        ['sin cuenta ni contacto', { userId: undefined }],
+        [
+          'con una cuenta que no existe',
+          { userId: '6f1c2d3e-4b5a-4c6d-8e7f-001122334455' },
+        ],
+      ])('responde 400 %s', async (_label, payload) => {
+        const { create } = await requests();
+        await create(payload).expect(400);
+      });
+    });
+
+    describe('Listar y ver', () => {
+      it('ordena por plazo, oculta las web sin confirmar, trae el nombre y filtra las mías', async () => {
+        const { create, as, admin, user } = await requests();
+        const access = body(await create({ type: 'ACCESS' }).expect(201));
+        const deletion = body(
+          await create({
+            type: 'DELETION',
+            userId: undefined,
+            contactEmail: 'x@test.appuntao',
+          }).expect(201),
+        );
+        await t.prisma.dataRequest.create({
+          data: {
+            type: 'DELETION',
+            status: 'PENDING_VERIFICATION',
+            channel: 'WEB_FORM',
+            userId: user.id,
+            contactEmail: 'rosa@test.appuntao',
+          },
+        });
+
+        const res = await as().get('/api/admin/data-requests').expect(200);
+        const rows = body(res).data as Body[];
+        // ACCESS vence antes (10 hábiles) que DELETION (15).
+        expect(rows.map((r) => r.id as string)).toEqual([
+          access.id,
+          deletion.id,
+        ]);
+        expect(rows[0].person).toMatchObject({ firstName: 'Rosa' });
+        expect(rows[1].person).toBeNull();
+
+        const pending = await as()
+          .get('/api/admin/data-requests?status=PENDING_VERIFICATION')
+          .expect(200);
+        expect((body(pending).meta as Body).total).toBe(1);
+
+        await as()
+          .post(`/api/admin/data-requests/${access.id}/assign`)
+          .expect(200);
+        const mine = await as()
+          .get('/api/admin/data-requests?assignedToMe=true')
+          .expect(200);
+        expect((body(mine).data as Body[]).map((r) => r.id as string)).toEqual([
+          access.id,
+        ]);
+        expect(admin).toBeDefined();
+      });
+
+      it('el detalle trae el historial, no el código, y queda registrado', async () => {
+        const { create, as, admin } = await requests();
+        const created = body(await create().expect(201));
+
+        const res = await as()
+          .get(`/api/admin/data-requests/${created.id}`)
+          .expect(200);
+
+        expect(body(res).codeHash).toBeUndefined();
+        expect(
+          (body(res).history as Body[]).map((h) => h.action as string),
+        ).toEqual([AdminAction.DATA_REQUEST_CREATED]);
+        const viewed = await t.prisma.adminAuditLog.findFirst({
+          where: { adminId: admin.id, action: AdminAction.DATA_REQUEST_VIEWED },
+        });
+        expect(viewed?.dataRequestId).toBe(created.id);
+      });
+    });
+
+    describe('Tomar, resolver y rechazar', () => {
+      it('tomarla la deja en curso; otro ADMIN la puede reasignar y queda quién la tenía', async () => {
+        const { create, as, admin } = await requests();
+        const other = await createUser(t.prisma, 'Beto', { role: Role.ADMIN });
+        const created = body(await create().expect(201));
+
+        const taken = await as()
+          .post(`/api/admin/data-requests/${created.id}/assign`)
+          .expect(200);
+        expect(body(taken)).toMatchObject({
+          status: 'IN_PROGRESS',
+          assignedToId: admin.id,
+        });
+
+        const retaken = await as(await t.adminTokenFor(other))
+          .post(`/api/admin/data-requests/${created.id}/assign`)
+          .expect(200);
+        expect(body(retaken).assignedToId).toBe(other.id);
+        const entry = await t.prisma.adminAuditLog.findFirst({
+          where: {
+            adminId: other.id,
+            action: AdminAction.DATA_REQUEST_ASSIGNED,
+          },
+        });
+        expect(entry?.meta).toEqual({ previousAssigneeId: admin.id });
+      });
+
+      it('resolver exige la respuesta y cierra la solicitud; después no se puede volver a cerrar', async () => {
+        const { create, as, admin } = await requests();
+        const created = body(await create().expect(201));
+        const url = `/api/admin/data-requests/${created.id}`;
+
+        await as().post(`${url}/resolve`, {}).expect(400);
+        const res = await as()
+          .post(`${url}/resolve`, {
+            resolution: 'Le enviamos por correo los datos que tenemos',
+          })
+          .expect(200);
+
+        expect(body(res)).toMatchObject({
+          status: 'RESOLVED',
+          assignedToId: admin.id,
+          resolution: 'Le enviamos por correo los datos que tenemos',
+        });
+        expect(body(res).resolvedAt).toEqual(expect.any(String));
+        await as()
+          .post(`${url}/reject`, { resolution: 'No se pudo verificar' })
+          .expect(400);
+        await as().post(`${url}/assign`).expect(400);
+      });
+
+      it('rechazar la cierra como rechazada', async () => {
+        const { create, as } = await requests();
+        const created = body(await create().expect(201));
+
+        const res = await as()
+          .post(`/api/admin/data-requests/${created.id}/reject`, {
+            resolution: 'No se pudo verificar que fuera la titular',
+          })
+          .expect(200);
+        expect(body(res).status).toBe('REJECTED');
+      });
+
+      it('no se actúa sobre una solicitud web sin confirmar', async () => {
+        const { as, user } = await requests();
+        const pending = await t.prisma.dataRequest.create({
+          data: {
+            type: 'DELETION',
+            status: 'PENDING_VERIFICATION',
+            channel: 'WEB_FORM',
+            userId: user.id,
+          },
+        });
+        const res = await as()
+          .post(`/api/admin/data-requests/${pending.id}/assign`)
+          .expect(400);
+        expect(body(res).message).toMatch(/no se confirmó/);
+      });
+    });
+  });
+
+  describe('Página pública de eliminación', () => {
+    const publicApi = {
+      request: (email: string) =>
+        api().post('/api/public/account-deletion/request').send({ email }),
+      confirm: (email: string, code: string, extra: object = {}) =>
+        api()
+          .post('/api/public/account-deletion/confirm')
+          .send({ email, code, ...extra }),
+    };
+
+    /** El correo que `request` envía después de responder. */
+    const sentEmail = async (method: string) => {
+      for (let i = 0; i < 50; i++) {
+        const email = t.emails.find((e) => e.method === method);
+        if (email) return email;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      throw new Error(`No se envió ${method}`);
+    };
+    const codeFor = async () =>
+      (await sentEmail('sendAccountDeletionCode')).args[1] as string;
+    /** Espera a que el trabajo en segundo plano termine sin enviar nada. */
+    const settle = () => new Promise((r) => setTimeout(r, 300));
+
+    it('responde lo mismo con y sin cuenta, y solo envía código si hay cuenta', async () => {
+      await scenario();
+
+      const unknown = await publicApi
+        .request('nadie@test.appuntao')
+        .expect(200);
+      const known = await publicApi.request('ROSA@test.appuntao').expect(200);
+
+      expect(body(unknown)).toEqual(body(known));
+      await codeFor();
+      await settle();
+      expect(t.emails).toHaveLength(1);
+      expect(t.emails[0].args[0]).toBe('rosa@test.appuntao');
+      expect(
+        await t.prisma.dataRequest.findMany({ select: { status: true } }),
+      ).toEqual([{ status: 'PENDING_VERIFICATION' }]);
+    });
+
+    it('con el código correcto programa la eliminación y resuelve la solicitud', async () => {
+      const { user } = await scenario();
+      await publicApi.request('rosa@test.appuntao').expect(200);
+      const code = await codeFor();
+
+      const res = await publicApi
+        .confirm('rosa@test.appuntao', code)
+        .expect(200);
+
+      expect(body(res)).toMatchObject({ result: 'SCHEDULED' });
+      const saved = await t.prisma.user.findUniqueOrThrow({
+        where: { id: user.id },
+      });
+      expect(saved.deletionScheduledAt).not.toBeNull();
+      expect(saved.inactivatedBy).toBe(InactivationSource.SELF);
+      const [request] = await t.prisma.dataRequest.findMany();
+      expect(request).toMatchObject({
+        status: 'RESOLVED',
+        codeHash: null,
+        userId: user.id,
+      });
+      expect(request.verifiedAt).not.toBeNull();
+      expect(await events(user.id)).toContain(
+        `${AuthLogEvent.ACCOUNT_DELETION_REQUESTED}:BY_WEB_FORM`,
+      );
+      await sentEmail('sendAccountDeletionScheduledNotice');
+
+      // El mismo código ya no sirve.
+      await publicApi.confirm('rosa@test.appuntao', code).expect(400);
+    });
+
+    it('un código equivocado responde 400; tras 5 fallos, ni el correcto sirve', async () => {
+      await scenario();
+      await publicApi.request('rosa@test.appuntao').expect(200);
+      const code = await codeFor();
+      const wrong = code === '000000' ? '111111' : '000000';
+
+      const first = await publicApi
+        .confirm('rosa@test.appuntao', wrong)
+        .expect(400);
+      const noAccount = await publicApi
+        .confirm('nadie@test.appuntao', wrong)
+        .expect(400);
+      expect(body(first).message).toBe(body(noAccount).message);
+      for (let i = 0; i < 4; i++) {
+        await publicApi.confirm('rosa@test.appuntao', wrong).expect(400);
+      }
+
+      await publicApi.confirm('rosa@test.appuntao', code).expect(400);
+    });
+
+    it('un segundo pedido antes de un minuto no envía otro código', async () => {
+      await scenario();
+      await publicApi.request('rosa@test.appuntao').expect(200);
+      await codeFor();
+      await publicApi.request('rosa@test.appuntao').expect(200);
+      await settle();
+
+      expect(
+        t.emails.filter((e) => e.method === 'sendAccountDeletionCode'),
+      ).toHaveLength(1);
+    });
+
+    it('si es dueña de negocios exige la casilla, y con ella el mismo código sirve', async () => {
+      const { user } = await scenario();
+      await createBusiness(t.prisma, user.id, 'Tienda Rosa');
+      await publicApi.request('rosa@test.appuntao').expect(200);
+      const code = await codeFor();
+
+      const res = await publicApi
+        .confirm('rosa@test.appuntao', code)
+        .expect(400);
+      expect(body(res)).toMatchObject({
+        error: 'BUSINESS_CLOSURE_ACK_REQUIRED',
+        ownedBusinesses: [{ name: 'Tienda Rosa' }],
+      });
+
+      await publicApi
+        .confirm('rosa@test.appuntao', code, {
+          acknowledgeBusinessClosure: true,
+        })
+        .expect(200);
+    });
+
+    it('una cuenta desactivada por soporte queda para el equipo, sin eliminarse', async () => {
+      const { user } = await scenario();
+      await t.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          inactivatedAt: new Date(),
+          inactivatedBy: InactivationSource.ADMIN,
+        },
+      });
+      await publicApi.request('rosa@test.appuntao').expect(200);
+      const code = await codeFor();
+
+      const res = await publicApi
+        .confirm('rosa@test.appuntao', code)
+        .expect(200);
+
+      expect(body(res)).toMatchObject({ result: 'RECEIVED' });
+      const saved = await t.prisma.user.findUniqueOrThrow({
+        where: { id: user.id },
+      });
+      expect(saved.deletionScheduledAt).toBeNull();
+      const [request] = await t.prisma.dataRequest.findMany();
+      expect(request.status).toBe('OPEN');
+      expect(request.dueAt).not.toBeNull();
+      expect(request.verifiedAt).not.toBeNull();
+      expect(body(res).number).toBe(request.number);
+      await sentEmail('sendDataRequestReceivedNotice');
+    });
+
+    it('si ya tiene la eliminación programada, le recuerda la fecha sin enviar código', async () => {
+      const { user } = await scenario();
+      await t.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          inactivatedAt: new Date(),
+          inactivatedBy: InactivationSource.SELF,
+          deletionRequestedAt: new Date(),
+          deletionScheduledAt: new Date(Date.now() + 10 * 86_400_000),
+        },
+      });
+
+      await publicApi.request('rosa@test.appuntao').expect(200);
+
+      await sentEmail('sendAccountDeletionScheduledNotice');
+      await settle();
+      expect(t.emails.some((e) => e.method === 'sendAccountDeletionCode')).toBe(
+        false,
+      );
+      expect(await t.prisma.dataRequest.count()).toBe(0);
+    });
+
+    it('la tarea diaria borra las solicitudes web sin confirmar de más de 7 días', async () => {
+      const { user } = await scenario();
+      const old = await t.prisma.dataRequest.create({
+        data: {
+          type: 'DELETION',
+          status: 'PENDING_VERIFICATION',
+          channel: 'WEB_FORM',
+          userId: user.id,
+          createdAt: new Date(Date.now() - 8 * 86_400_000),
+        },
+      });
+      const recent = await t.prisma.dataRequest.create({
+        data: {
+          type: 'DELETION',
+          status: 'PENDING_VERIFICATION',
+          channel: 'WEB_FORM',
+          userId: user.id,
+        },
+      });
+      const kept = await t.prisma.dataRequest.create({
+        data: {
+          type: 'DELETION',
+          status: 'RESOLVED',
+          channel: 'WEB_FORM',
+          userId: user.id,
+          createdAt: new Date(Date.now() - 30 * 86_400_000),
+        },
+      });
+
+      const result = await t.app
+        .get(AccountLifecycleService)
+        .runMaintenance(new Date());
+
+      expect(result.unverifiedDataRequestsDeleted).toBe(1);
+      const left = (await t.prisma.dataRequest.findMany()).map((r) => r.id);
+      expect(left.sort()).toEqual([recent.id, kept.id].sort());
+      expect(left).not.toContain(old.id);
     });
   });
 });

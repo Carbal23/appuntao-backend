@@ -19,11 +19,13 @@ const GROUP_BY_HANDLER: Record<string, string> = {
   resetPassword: 'password-reset:code',
   sendCode: 'email-verification:request',
   verify: 'email-verification:code',
+  requestDeletionCode: 'account-deletion:request',
+  confirmDeletion: 'account-deletion:code',
 };
 
 /**
  * Límite por IP + correo en las rutas de códigos al correo: recuperar la
- * contraseña y verificar el correo. Frena a quien pide códigos sin parar
+ * contraseña, verificar el correo y eliminar la cuenta desde la página pública. Frena a quien pide códigos sin parar
  * (cada uno es un correo que se manda) o prueba códigos al azar. Lo que no se
  * esquiva cambiando de IP lo cuenta la base: 5 intentos por código y 5
  * códigos al día por cuenta.

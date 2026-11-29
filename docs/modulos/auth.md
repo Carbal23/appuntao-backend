@@ -63,14 +63,16 @@ Login y refresh responden lo mismo:
 
 | | Access token | Refresh token |
 | --- | --- | --- |
-| Formato | JWT firmado con `JWT_SECRET`; payload `{ sub, role }` | `<userId>.<128 caracteres hex aleatorios>` |
-| Dónde se guarda en el servidor | No se guarda | Solo el **hash SHA-256** de la parte aleatoria, en `RefreshToken` |
+| Formato | JWT firmado con `JWT_SECRET`; payload `{ sub, role, aud: 'app' }` | `<userId>.<128 caracteres hex aleatorios>` |
+| Dónde se guarda en el servidor | No se guarda | Solo el **hash SHA-256** de la parte aleatoria, en `RefreshToken`, con `audience = APP` |
 | Duración | `JWT_EXPIRES_IN` (por defecto `1d`) | `REFRESH_TOKEN_EXPIRES_DAYS` (por defecto 30 días) |
 | Cómo se envía | `Authorization: Bearer <token>` | Header `x-refresh-token` |
 
 - **Una sesión por dispositivo.** El cliente genera un `deviceId` (UUID) la primera vez y lo envía siempre igual. Al hacer login se borran los refresh tokens anteriores de ese dispositivo y los vencidos del usuario.
 - **Familia.** Cada login abre una familia (`familyId`). Las rotaciones de esa sesión pertenecen a la misma familia, y cerrar la sesión borra la familia completa.
 - **El usuario se lee de la base en cada petición.** `JwtStrategy` no confía en el payload: busca al usuario por `sub` y, si está inactivado, responde 401. Por eso desactivar una cuenta corta el acceso de inmediato, aunque su access token no haya vencido, y `RolesGuard` usa el rol actual de la base, no el del token.
+- **App y backoffice no se cruzan** (desde el 2026-11-28). El access token de la app lleva `aud: 'app'`; el del [backoffice](../backoffice/etapa-1.md#sesión-del-backoffice), `aud: 'backoffice'`. `JwtStrategy` rechaza los del backoffice, y la estrategia del backoffice solo acepta los suyos. Los tokens de la app emitidos antes del cambio no traen `aud` y se aceptan hasta que vencen. Los refresh tokens también: `/api/auth/refresh` y `/api/auth/logout` solo encuentran los de `audience = APP`, y el login de un dispositivo no borra las sesiones del backoffice. La rotación (`rotateRefreshToken`) es la misma para los dos.
+- **`User.tokensValidAfter`.** Si tiene fecha, los access tokens emitidos antes (`iat`) no sirven, en la app ni en el backoffice. La pone el backoffice al cerrar las sesiones de una persona (`revokeAppSessions`): así el token que tenga en uso deja de servir en la siguiente petición, sin esperar a que venza. Cambiar o recuperar la contraseña no la usa: ahí el access token sigue sirviendo hasta que vence, como antes.
 
 ## Flujos
 

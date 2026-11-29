@@ -35,7 +35,7 @@ Cada módulo tiene su documento con propósito, alcance, endpoints, reglas de ne
 
 ## Backoffice
 
-Herramienta interna de soporte para las cuentas `ADMIN`. Va aparte de los módulos: ver [backoffice/README.md](backoffice/README.md) (decisiones y etapas) y [backoffice/etapa-1.md](backoffice/etapa-1.md) (diseño de la etapa 1, en revisión).
+Herramienta interna de soporte para las cuentas `ADMIN`. Va aparte de los módulos: ver [backoffice/README.md](backoffice/README.md) (decisiones y etapas) y [backoffice/etapa-1.md](backoffice/etapa-1.md) (diseño de la etapa 1, en desarrollo).
 
 ## Cómo mantener la documentación
 

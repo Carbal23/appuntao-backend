@@ -33,6 +33,10 @@ Los archivos `.env*` **no van en Git**. En el servidor de despliegue las variabl
 | `INACTIVE_ACCOUNT_RETENTION_MONTHS` | No | `48` | Meses tras los cuales se anonimiza una cuenta desactivada |
 | `CLOSED_BUSINESS_RETENTION_MONTHS` | No | `6` | Meses tras los cuales se eliminan los datos de un negocio inactivo |
 | `AUTH_LOG_RETENTION_MONTHS` | No | `12` | Meses tras los cuales se borran los eventos de seguridad (`AuthLog`) |
+| `ADMIN_JWT_EXPIRES_IN` | No | `15m` | Duración del access token del backoffice. Ver [backoffice](backoffice/etapa-1.md#sesión-del-backoffice) |
+| `ADMIN_REFRESH_TOKEN_HOURS` | No | `8` | Horas que dura la sesión del backoffice, contadas desde el login (renovar no la extiende) |
+| `ADMIN_COOKIE_SAMESITE` | No | `strict` | `SameSite` de la cookie de sesión del backoffice: `strict`, `lax` o `none`. Con `none` la cookie va siempre `Secure`. Es `Secure` en todos los entornos salvo `local` |
+| `CORS_ORIGINS` | Para el backoffice | — | Orígenes web permitidos, separados por comas (por ejemplo `https://backoffice.ejemplo.com`). Solo esos reciben respuestas con cookies, y login, refresh y logout del backoffice rechazan otro `Origin`. Vacía: CORS abierto como antes y sin cookies. La app nativa no envía `Origin` y no se ve afectada |
 | `REQUIRE_EMAIL_VERIFICATION` | No | `false` | `true` exige verificar el correo para entrar en local o QA. **En production se exige siempre**, diga lo que diga. Ver [email-verification](modulos/email-verification.md) |
 
 ## Ejemplos

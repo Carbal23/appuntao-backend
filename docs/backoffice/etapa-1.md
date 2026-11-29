@@ -1,6 +1,6 @@
 # Backoffice, etapa 1: soporte
 
-**Estado:** diseño aprobado (2026-11-28), en desarrollo. Hecho: migración, separación de tokens app/backoffice, `tokensValidAfter`, sesión del backoffice (entregada en development, develop 80801e0), y en `feature/backoffice-admin` sin entregar: búsqueda, ficha, eventos, historial y las acciones sobre personas (corregir datos, cerrar sesiones, desactivar, reactivar, programar la eliminación). Falta: solicitudes de datos, página pública, script de roles y quitar las rutas viejas de `users` (ver [Orden de trabajo](#orden-de-trabajo)).
+**Estado:** diseño aprobado (2026-11-28). **Backend completo** en `feature/backoffice-admin`; falta probarlo y el frontend. La primera parte (migración y sesión del backoffice) ya está en development (develop 80801e0); el resto sigue solo en la rama hasta que se pruebe.
 **Código previsto:** `src/admin/` (backend) y el repo `appuntao-backoffice` (frontend).
 **Rama:** `feature/backoffice-admin`.
 
@@ -236,7 +236,7 @@ Sin sesión. Las dos responden siempre el mismo mensaje cuando el correo no tien
 | Método | Ruta | Entrada | Qué hace |
 | --- | --- | --- | --- |
 | `POST` | `/api/public/account-deletion/request` | Body: `email` | Si el correo es de una cuenta, le envía un código. Responde 200 igual exista o no |
-| `POST` | `/api/public/account-deletion/confirm` | Body: `email`, `code`, `acknowledgeBusinessClosure` | Con el código correcto, registra la solicitud y programa la eliminación. Responde la fecha |
+| `POST` | `/api/public/account-deletion/confirm` | Body: `email`, `code`, `acknowledgeBusinessClosure?` | Con el código correcto, programa la eliminación y responde `{ result: 'SCHEDULED', deletionScheduledAt, message }`. Si la cuenta la desactivó soporte o es del equipo, la deja para el equipo: `{ result: 'RECEIVED', number, message }` |
 
 ## Modelos
 
@@ -500,13 +500,13 @@ La cookie es `Secure` en todos los entornos salvo `local`.
 ## Orden de trabajo
 
 1. **Backend**, en `feature/backoffice-admin`:
-   1. Migración: `AdminAuditLog` con su trigger, `DataRequest`, `RefreshToken.audience` y los eventos nuevos de `AuthLog`.
-   2. `aud` en los tokens de la app y filtro por `audience` en `auth`.
-   3. Sesión del backoffice, guard de permisos, `CORS_ORIGINS`.
-   4. Búsqueda, ficha y eventos.
-   5. Acciones sobre personas.
-   6. Solicitudes de datos y endpoints públicos.
-   7. Script `admin:grant`, quitar las rutas viejas de `users`, documentación (`docs/backoffice/`, `auth.md`, `users.md`, `account-lifecycle.md`, `entornos-y-configuracion.md`) y pruebas.
+   1. ✅ Migración: `AdminAuditLog` con su trigger, `DataRequest`, `RefreshToken.audience`, `User.tokensValidAfter` y los eventos nuevos de `AuthLog`.
+   2. ✅ `aud` en los tokens de la app y filtro por `audience` en `auth`.
+   3. ✅ Sesión del backoffice, guard de permisos, `CORS_ORIGINS`.
+   4. ✅ Búsqueda, ficha y eventos.
+   5. ✅ Acciones sobre personas.
+   6. ✅ Solicitudes de datos y endpoints públicos.
+   7. ✅ Script `admin:grant`, quitar las rutas viejas de `users`, documentación (`docs/backoffice/`, `arquitectura.md`, `auth.md`, `auth-log.md`, `users.md`, `account-lifecycle.md`, `entornos-y-configuracion.md`, `pruebas.md`) y pruebas (`test/admin.db-spec.ts`, 68).
 2. **Frontend**, en el repo nuevo `appuntao-backoffice`: login y sesión, buscar persona, ficha, solicitudes, página pública. Con su README.
 3. Probar juntos en local, después desplegar en QA.
 

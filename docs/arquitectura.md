@@ -49,7 +49,8 @@ Cada dominio (`debts`, `payments`, `invitations`, ...) sigue la misma forma:
 - Todas las rutas tienen el prefijo **`/api`**.
 - `ValidationPipe` global con `whitelist`, `forbidNonWhitelisted` y `transform`: los campos que no están en el DTO se rechazan con 400, y los query params se convierten al tipo declarado.
 - **Swagger** se publica en `/docs` solo cuando `NODE_ENV !== 'production'`.
-- CORS habilitado.
+- CORS: con `CORS_ORIGINS`, solo esos orígenes web reciben respuestas, con cookies (la sesión del backoffice). Sin la variable, abierto y sin cookies. La app nativa no envía `Origin` y no la afecta.
+- `cookie-parser` lee las cookies (solo la usa la sesión del backoffice).
 - Escucha en `PORT` (3000 por defecto) sobre `0.0.0.0`.
 
 ## Configuración
@@ -76,7 +77,8 @@ Los guards se aplican **por controller o por ruta** con `@UseGuards`. No hay gua
 | Pieza | Qué hace |
 | --- | --- |
 | `JwtAuthGuard` | Valida el access token (`Authorization: Bearer ...`) con `JwtStrategy` y deja el usuario en `request.user` |
-| `RolesGuard` + `@Roles(...)` | Restringe por **rol de plataforma** (`User.role`: `USER` o `ADMIN`) |
+| `RolesGuard` + `@Roles(...)` | Restringe por **rol de plataforma** (`User.role`: `USER` o `ADMIN`). Desde el 2026-11-28 ninguna ruta de la app lo usa: lo de `ADMIN` está en el backoffice |
+| `@AdminRoute(permiso)` | Rutas del [backoffice](backoffice/etapa-1.md#permisos) (`/api/admin/*`): exige el access token del backoffice (`aud: 'backoffice'`, `AdminJwtStrategy`) y que el rol tenga el permiso de la ruta |
 | `BusinessContextGuard` | Exige el negocio activo, verifica que exista, que no esté inactivado y que el usuario sea miembro. Deja `request.business` |
 | `BusinessRoleGuard` + `@BusinessRoles(...)` | Restringe por **rol dentro del negocio** (`BusinessUser.role`). Sin `@BusinessRoles`, deja pasar |
 | `LoginThrottlerGuard` | Limita intentos de login por IP + identificador y registra el bloqueo en `auth-log` |
@@ -92,7 +94,7 @@ Los contadores de todos los límites viven en la memoria de cada instancia: si e
 
 ### Dos tipos de rol
 
-- **Rol de plataforma** (`User.role`): qué puede hacer la persona en todo el sistema. `ADMIN` es soporte o backoffice; el registro siempre crea `USER`.
+- **Rol de plataforma** (`User.role`): qué puede hacer la persona en todo el sistema. `ADMIN` es el equipo de soporte, que trabaja desde el [backoffice](backoffice/README.md) con su propio login; con el token de la app un `ADMIN` es un usuario más. El registro siempre crea `USER`; el rol `ADMIN` se da con el script `admin:grant`.
 - **Rol en el negocio** (`BusinessUser.role`): qué puede hacer dentro de un negocio concreto.
 
 | Rol en el negocio | Qué hace |

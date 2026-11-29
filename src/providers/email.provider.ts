@@ -217,6 +217,99 @@ export class EmailProvider {
     });
   }
 
+  /* ── Eliminación desde la página pública ──────────────────────────────── */
+
+  async sendAccountDeletionCode(
+    to: string,
+    code: string,
+    expiresInMinutes: number,
+  ) {
+    const html = this.renderInvitation({
+      heading: 'Confirma la eliminaci&oacute;n de tu cuenta',
+      intro:
+        'Recibimos una solicitud para eliminar tu cuenta de Appuntao desde nuestra p&aacute;gina web. Escribe este c&oacute;digo en la p&aacute;gina para confirmarla.',
+      code,
+      steps: [
+        'En la p&aacute;gina, escribe el c&oacute;digo de arriba.',
+        'Tu cuenta se eliminar&aacute; en 15 d&iacute;as. Hasta entonces puedes cancelarlo iniciando sesi&oacute;n en la app.',
+      ],
+      footnote: `El c&oacute;digo vence en ${expiresInMinutes} minutos y solo sirve una vez. <strong>No se lo compartas a nadie.</strong> Si no fuiste t&uacute;, ignora este correo: tu cuenta no cambia.`,
+    });
+
+    const text = [
+      'Confirma la eliminación de tu cuenta',
+      '',
+      'Recibimos una solicitud para eliminar tu cuenta de Appuntao desde nuestra página web. Escribe este código en la página para confirmarla.',
+      '',
+      `Tu código: ${code}`,
+      '',
+      'Tu cuenta se eliminará en 15 días. Hasta entonces puedes cancelarlo iniciando sesión en la app.',
+      `El código vence en ${expiresInMinutes} minutos y solo sirve una vez. No se lo compartas a nadie. Si no fuiste tú, ignora este correo: tu cuenta no cambia.`,
+      '',
+      'Appuntao',
+    ].join('\n');
+
+    return this.resend.emails.send({
+      from: this.from,
+      to,
+      subject: `${code} es tu código para eliminar tu cuenta de Appuntao`,
+      html,
+      text,
+    });
+  }
+
+  /** La eliminación quedó programada (o ya lo estaba): fecha y cómo cancelarla. */
+  async sendAccountDeletionScheduledNotice(to: string, dateLabel: string) {
+    const heading = 'Programamos la eliminación de tu cuenta';
+    const date = escapeHtml(dateLabel);
+    return this.resend.emails.send({
+      from: this.from,
+      to,
+      subject: 'Programamos la eliminación de tu cuenta de Appuntao',
+      html: this.renderNotice({
+        heading: 'Programamos la eliminaci&oacute;n de tu cuenta',
+        intro: `Tu cuenta de Appuntao se eliminar&aacute; el <strong>${date}</strong>. Si cambias de opini&oacute;n, inicia sesi&oacute;n en la app antes de esa fecha y elige reactivarla. Si no fuiste t&uacute;, inicia sesi&oacute;n para cancelarlo y cambia tu contrase&ntilde;a.`,
+        footer:
+          'Recibes este correo por una solicitud sobre tu cuenta de Appuntao.',
+      }),
+      text: [
+        heading,
+        '',
+        `Tu cuenta de Appuntao se eliminará el ${dateLabel}.`,
+        'Si cambias de opinión, inicia sesión en la app antes de esa fecha y elige reactivarla. Si no fuiste tú, inicia sesión para cancelarlo y cambia tu contraseña.',
+        '',
+        'Appuntao',
+      ].join('\n'),
+    });
+  }
+
+  /** Una solicitud de datos que atenderá una persona del equipo. */
+  async sendDataRequestReceivedNotice(
+    to: string,
+    number: number,
+    businessDays: number,
+  ) {
+    const heading = `Recibimos tu solicitud n.º ${number}`;
+    return this.resend.emails.send({
+      from: this.from,
+      to,
+      subject: `Recibimos tu solicitud n.º ${number} en Appuntao`,
+      html: this.renderNotice({
+        heading: `Recibimos tu solicitud n.&ordm; ${number}`,
+        intro: `Nuestro equipo la revisar&aacute; y te responder&aacute; a este correo en m&aacute;ximo ${businessDays} d&iacute;as h&aacute;biles. Guarda el n&uacute;mero de la solicitud por si necesitas escribirnos.`,
+        footer:
+          'Recibes este correo por una solicitud sobre tu cuenta de Appuntao.',
+      }),
+      text: [
+        heading,
+        '',
+        `Nuestro equipo la revisará y te responderá a este correo en máximo ${businessDays} días hábiles. Guarda el número de la solicitud por si necesitas escribirnos.`,
+        '',
+        'Appuntao',
+      ].join('\n'),
+    });
+  }
+
   /**
    * Soporte cambió el correo de la cuenta. Se envía al correo anterior y al
    * nuevo: si la persona no lo pidió, se entera por los dos lados.

@@ -123,12 +123,17 @@ Todos requieren `Authorization: Bearer <token>`. Ninguno usa `x-business-id`: la
 | `GET` | `/api/users/me/deletion-preview` | — | Devuelve los días de gracia y los negocios activos de los que es dueño, con clientes, saldo por cobrar, candidatos a recibirlo, transferencia pendiente y fecha de la última exportación |
 | `POST` | `/api/users/me/deletion` | `{ password, acknowledgeBusinessClosure? }` | Programa la eliminación y cierra todas sus sesiones |
 
-### Administración (`users`, solo `ADMIN`)
+### Administración (desde el [backoffice](../backoffice/etapa-1.md))
+
+Desde el 2026-11-28 estas acciones se hacen solo desde el backoffice, con motivo obligatorio y registro en `AdminAuditLog`. Las rutas viejas `PATCH /api/users/:id/inactivate` y `/reactivate` se quitaron.
 
 | Método | Ruta | Qué hace |
 | --- | --- | --- |
-| `PATCH` | `/api/users/:id/inactivate` | Desactiva la cuenta y detiene una eliminación pendiente: la cuenta queda bajo control del administrador |
-| `PATCH` | `/api/users/:id/reactivate` | Reactiva la cuenta. No sirve si el usuario pidió eliminarla: solo él puede cancelarlo |
+| `POST` | `/api/admin/users/:id/deactivate` | Desactiva la cuenta y detiene una eliminación pendiente: la cuenta queda bajo control del administrador (`deactivateByAdmin`) |
+| `POST` | `/api/admin/users/:id/reactivate` | Reactiva la cuenta. No sirve si la persona pidió eliminarla: solo ella puede cancelarlo (`reactivateByAdmin`) |
+| `POST` | `/api/admin/users/:id/deletion` | Programa la eliminación de quien la pidió por otro canal, con una solicitud de datos verificada (`scheduleDeletion` con `source: 'ADMIN'`) |
+
+La eliminación tiene tres puertas y un solo método, `scheduleDeletion`: la persona desde la app (con su contraseña), un `ADMIN` desde el backoffice (con una `DataRequest` verificada) y la [página pública](../backoffice/etapa-1.md#página-pública-de-eliminación) (con un código al correo). En las tres la cuenta queda como `SELF`, así que la persona puede cancelarla iniciando sesión dentro del plazo. `AuthLog` registra `ACCOUNT_DELETION_REQUESTED` con motivo `BY_ADMIN` o `BY_WEB_FORM` en las dos últimas.
 
 ### Login (`auth`)
 
@@ -218,6 +223,7 @@ Cerrar un negocio (`PATCH /api/business/:id/inactivate`) devuelve `dataDeletionS
 5. Borra los datos de los negocios cerrados hace más de `CLOSED_BUSINESS_RETENTION_MONTHS`: clientes, deudas, pagos, invitaciones, miembros, transferencias y su auditoría, porque esa auditoría guarda datos de los clientes. Solo quedan el registro de las exportaciones y el de la eliminación (`BUSINESS_PURGED`). La auditoría se borra en lotes de 1.000 ids (`PURGE_BATCH_SIZE`): Postgres admite unos 32.000 parámetros por consulta y un negocio grande tiene más ids que eso.
 6. Borra los eventos de seguridad (`AuthLog`) de más de `AUTH_LOG_RETENTION_MONTHS`. Va al final para que las anonimizaciones de esta misma corrida queden registradas.
 7. Borra los códigos de recuperar la contraseña (`PasswordReset`) y de verificar el correo (`EmailVerification`) de más de 7 días. Duran 15 minutos, pero se guardan una semana porque con ellos se cuenta el tope de 5 al día por cuenta ([auth](auth.md#recuperar-la-contraseña)).
+8. Borra las solicitudes de la página pública de eliminación que nunca se confirmaron con el código (`DataRequest` en `PENDING_VERIFICATION`) de más de 7 días, por la misma razón. Ver [backoffice](../backoffice/etapa-1.md#solicitudes-de-datos).
 
 | Variable (opcional) | Por defecto | Qué es |
 | --- | --- | --- |

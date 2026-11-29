@@ -98,6 +98,8 @@ describe('Account-lifecycle (base real)', () => {
       asOwner: await as(owner),
       asCashier: await as(cashier),
       asAdmin: await as(adminUser),
+      // Las acciones del ADMIN se hacen desde el backoffice (/api/admin).
+      backoffice: asMember(t.app, await t.adminTokenFor(adminUser), ''),
     };
   }
 
@@ -275,15 +277,17 @@ describe('Account-lifecycle (base real)', () => {
     });
   });
 
-  describe('acciones del ADMIN', () => {
+  describe('acciones del ADMIN (desde el backoffice)', () => {
+    const REASON = 'Prueba de soporte con motivo';
+
     it('desactivar: la cuenta queda bloqueada, se detiene la eliminación pendiente y no se reactiva desde el login', async () => {
       const s = await scenario();
       await s.asCashier
         .post('/api/users/me/deletion', { password: PASSWORD })
         .expect(201);
 
-      await s.asAdmin
-        .patch(`/api/users/${s.cashier.id}/inactivate`)
+      await s.backoffice
+        .post(`/api/admin/users/${s.cashier.id}/deactivate`, { reason: REASON })
         .expect(200);
 
       expect(await userOf(s.cashier.id)).toMatchObject({
@@ -298,44 +302,47 @@ describe('Account-lifecycle (base real)', () => {
 
     it('reactivar: vuelve a entrar; si está activa o pidió eliminarla responde 400', async () => {
       const s = await scenario();
-      await s.asAdmin
-        .patch(`/api/users/${s.cashier.id}/reactivate`)
+      await s.backoffice
+        .post(`/api/admin/users/${s.cashier.id}/reactivate`, { reason: REASON })
         .expect(400);
 
-      await s.asAdmin
-        .patch(`/api/users/${s.cashier.id}/inactivate`)
+      await s.backoffice
+        .post(`/api/admin/users/${s.cashier.id}/deactivate`, { reason: REASON })
         .expect(200);
-      await s.asAdmin
-        .patch(`/api/users/${s.cashier.id}/reactivate`)
+      await s.backoffice
+        .post(`/api/admin/users/${s.cashier.id}/reactivate`, { reason: REASON })
         .expect(200);
       await login('cajero@test.appuntao').expect(201);
 
       await s.asCashier
         .post('/api/users/me/deletion', { password: PASSWORD })
         .expect(201);
-      const res = await s.asAdmin
-        .patch(`/api/users/${s.cashier.id}/reactivate`)
+      const res = await s.backoffice
+        .post(`/api/admin/users/${s.cashier.id}/reactivate`, { reason: REASON })
         .expect(400);
       expect(body(res).message).toBe(
         'El usuario pidió eliminar su cuenta: solo él puede cancelarlo',
       );
     });
 
-    it('no se desactiva a sí mismo, no toca cuentas anonimizadas y un usuario normal recibe 403', async () => {
+    it('no se desactiva a sí mismo (403), no toca cuentas anonimizadas y un usuario normal no tiene acceso (401)', async () => {
       const s = await scenario();
-      await s.asAdmin
-        .patch(`/api/users/${s.adminUser.id}/inactivate`)
-        .expect(400);
-      await s.asOwner
-        .patch(`/api/users/${s.cashier.id}/inactivate`)
+      await s.backoffice
+        .post(`/api/admin/users/${s.adminUser.id}/deactivate`, {
+          reason: REASON,
+        })
         .expect(403);
+      // Con el token de la app, la ruta del backoffice no sirve.
+      await s.asOwner
+        .post(`/api/admin/users/${s.cashier.id}/deactivate`, { reason: REASON })
+        .expect(401);
 
       await lifecycle.anonymize(s.cashier.id);
-      await s.asAdmin
-        .patch(`/api/users/${s.cashier.id}/inactivate`)
+      await s.backoffice
+        .post(`/api/admin/users/${s.cashier.id}/deactivate`, { reason: REASON })
         .expect(400);
-      await s.asAdmin
-        .patch(`/api/users/${s.cashier.id}/reactivate`)
+      await s.backoffice
+        .post(`/api/admin/users/${s.cashier.id}/reactivate`, { reason: REASON })
         .expect(400);
     });
   });

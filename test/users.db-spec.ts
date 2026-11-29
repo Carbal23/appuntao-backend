@@ -11,7 +11,7 @@ import { asMember, createTestApp, resetDatabase, TestApp } from './db/test-app';
 
 /**
  * Users por HTTP contra la base de pruebas (`appuntao_test`): registro con
- * los documentos legales, ver y editar (qué campos solo cambia un ADMIN),
+ * los documentos legales, ver y editar (solo el propio usuario y solo sus nombres),
  * cambiar la contraseña y el dashboard. Desactivar y eliminar la cuenta están
  * en account-lifecycle. Ver docs/pruebas.md.
  */
@@ -228,28 +228,21 @@ describe('Users (base real)', () => {
   });
 
   describe('ver usuarios', () => {
-    it('cada uno se ve a sí mismo; a otro, 403; un ADMIN ve a cualquiera', async () => {
+    it('cada uno se ve a sí mismo; a otro, 403, aunque sea ADMIN (soporte usa el backoffice)', async () => {
       const s = await scenario();
 
       const me = await s.asUser.get(`/api/users/${s.user.id}`).expect(200);
       expect(body(me)).not.toHaveProperty('password');
       await s.asUser.get(`/api/users/${s.other.id}`).expect(403);
-      await s.asAdmin.get(`/api/users/${s.other.id}`).expect(200);
-      await s.asAdmin.get('/api/users/no-existe').expect(404);
+      await s.asAdmin.get(`/api/users/${s.other.id}`).expect(403);
     });
 
-    it('el listado es solo para ADMIN y sin las cuentas desactivadas', async () => {
+    it('ya no hay listado de usuarios ni desactivar o reactivar desde /api/users', async () => {
       const s = await scenario();
-      await t.prisma.user.update({
-        where: { id: s.other.id },
-        data: { inactivatedAt: new Date(), inactivatedBy: 'SELF' },
-      });
 
-      await s.asUser.get('/api/users').expect(403);
-      const res = await s.asAdmin.get('/api/users').expect(200);
-
-      const ids = (res.body as Body[]).map((u) => u.id as string);
-      expect(ids.sort()).toEqual([s.user.id, s.adminUser.id].sort());
+      await s.asAdmin.get('/api/users').expect(404);
+      await s.asAdmin.patch(`/api/users/${s.other.id}/inactivate`).expect(404);
+      await s.asAdmin.patch(`/api/users/${s.other.id}/reactivate`).expect(404);
     });
   });
 
@@ -268,88 +261,40 @@ describe('Users (base real)', () => {
       ['correo', { email: 'nuevo@test.appuntao' }],
       ['celular', { phone: '3201234567' }],
       ['documento', { documentNumber: '1032877' }],
-      ['rol', { role: Role.ADMIN }],
-    ])('el usuario no cambia su %s: 403', async (_label, data) => {
-      const s = await scenario();
+    ])(
+      'el usuario no cambia su %s: 403 (lo corrige soporte)',
+      async (_label, data) => {
+        const s = await scenario();
 
-      await s.asUser.patch(`/api/users/${s.user.id}`, data).expect(403);
+        await s.asUser.patch(`/api/users/${s.user.id}`, data).expect(403);
 
-      const user = await t.prisma.user.findUniqueOrThrow({
-        where: { id: s.user.id },
-      });
-      expect(user).toMatchObject({
-        email: 'rosa@test.appuntao',
-        role: Role.USER,
-      });
-    });
+        const user = await t.prisma.user.findUniqueOrThrow({
+          where: { id: s.user.id },
+        });
+        expect(user).toMatchObject({
+          email: 'rosa@test.appuntao',
+          role: Role.USER,
+        });
+      },
+    );
 
-    it('nadie edita a otro, salvo un ADMIN', async () => {
+    it('nadie edita a otro, tampoco un ADMIN con el token de la app', async () => {
       const s = await scenario();
       await s.asUser
         .patch(`/api/users/${s.other.id}`, { firstName: 'X' })
         .expect(403);
       await s.asAdmin
         .patch(`/api/users/${s.other.id}`, { firstName: 'Pedro José' })
-        .expect(200);
-    });
-
-    it('un ADMIN cambia el correo: queda sin verificar', async () => {
-      const s = await scenario();
-
-      const res = await s.asAdmin
-        .patch(`/api/users/${s.user.id}`, { email: 'Rosa.Nueva@test.appuntao' })
-        .expect(200);
-
-      expect(body(res)).toMatchObject({
-        email: 'rosa.nueva@test.appuntao',
-        emailVerifiedAt: null,
-      });
-    });
-
-    it('un ADMIN no puede poner el correo de otra cuenta: 400, no 500', async () => {
-      const s = await scenario();
-
-      await s.asAdmin
-        .patch(`/api/users/${s.user.id}`, { email: 'pedro@test.appuntao' })
-        .expect(400);
-    });
-
-    it('un ADMIN no guarda un documento que no cumple la regla de su tipo', async () => {
-      const s = await scenario();
-
-      // Solo el número: se valida con el tipo guardado (CC).
-      await s.asAdmin
-        .patch(`/api/users/${s.user.id}`, { documentNumber: 'AB12' })
-        .expect(400);
-      // Solo el tipo: una cédula de 7 dígitos no es un NIT.
-      await s.asAdmin
-        .patch(`/api/users/${s.user.id}`, { documentType: 'NIT' })
-        .expect(400);
-
-      const user = await t.prisma.user.findUniqueOrThrow({
-        where: { id: s.user.id },
-      });
-      expect(user).toMatchObject({
-        documentType: 'CC',
-        documentNumber: '1032876',
-      });
-
-      // La pareja completa y válida sí.
-      await s.asAdmin
-        .patch(`/api/users/${s.user.id}`, {
-          documentType: 'NIT',
-          documentNumber: '900.123.456-7',
-        })
-        .expect(200);
+        .expect(403);
     });
 
     it.each([
       ['nombre en null', { firstName: null }],
-      ['correo en null (ADMIN)', { email: null }],
       ['la contraseña', { password: 'OtraClave2026' }],
+      ['el rol', { role: Role.ADMIN }],
     ])('400 con %s', async (_label, data) => {
       const s = await scenario();
-      await s.asAdmin.patch(`/api/users/${s.user.id}`, data).expect(400);
+      await s.asUser.patch(`/api/users/${s.user.id}`, data).expect(400);
     });
   });
 

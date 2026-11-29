@@ -42,14 +42,6 @@ export type ContactDiff = Partial<
   Record<(typeof CONTACT_FIELDS)[number], { from: string | null; to: string }>
 >;
 
-const ADMIN_ONLY_FIELDS = [
-  'email',
-  'phone',
-  'documentType',
-  'documentNumber',
-  'role',
-] as const;
-
 @Injectable()
 export class UsersService {
   constructor(
@@ -154,17 +146,12 @@ export class UsersService {
     }
   }
 
-  async findAll(): Promise<UserSafe[]> {
-    const users = this.prisma.user.findMany({
-      where: { inactivatedAt: null },
-      select: userSafeSelect,
-    });
-
-    return users;
-  }
-
+  /**
+   * Solo el propio usuario. El equipo de soporte ve a las personas desde el
+   * backoffice, donde cada consulta queda registrada.
+   */
   async findOne(id: string, actor: UserSafe): Promise<UserSafe | null> {
-    if (actor.id !== id && actor.role !== Role.ADMIN) {
+    if (actor.id !== id) {
       throw new ForbiddenException('No puedes ver los datos de otro usuario');
     }
 
@@ -182,14 +169,18 @@ export class UsersService {
     data: UpdateUserDto,
     actor: UserSafe,
   ): Promise<UserSafe> {
-    this.assertCanManage(actor, id);
+    if (actor.id !== id) {
+      throw new ForbiddenException('No puedes modificar a otro usuario');
+    }
 
-    const restricted = ADMIN_ONLY_FIELDS.filter(
+    // Correo, celular y documento los corrige soporte desde el backoffice
+    // (updateContact), con motivo y registro.
+    const restricted = CONTACT_FIELDS.filter(
       (field) => data[field] !== undefined,
     );
-    if (restricted.length && actor.role !== Role.ADMIN) {
+    if (restricted.length) {
       throw new ForbiddenException(
-        `Solo un administrador puede modificar: ${restricted.join(', ')}`,
+        `Estos datos los corrige soporte: ${restricted.join(', ')}`,
       );
     }
 
@@ -379,12 +370,6 @@ export class UsersService {
     });
 
     return { message: 'Contraseña actualizada correctamente' };
-  }
-
-  private assertCanManage(actor: UserSafe, targetId: string) {
-    if (actor.id !== targetId && actor.role !== Role.ADMIN) {
-      throw new ForbiddenException('No puedes modificar a otro usuario');
-    }
   }
 
   async getUserDashboard(userId: string): Promise<UserDashboardDto> {

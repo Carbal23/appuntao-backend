@@ -13,6 +13,10 @@ import { AdminPeopleService } from './people/admin-people.service';
 import { AdminPeopleActionsService } from './people/admin-people-actions.service';
 import { UsersModule } from 'src/users/users.module';
 import { EmailProvider } from 'src/providers/email.provider';
+import { AdminDataRequestsController } from './data-requests/admin-data-requests.controller';
+import { AdminDataRequestsService } from './data-requests/admin-data-requests.service';
+import { AccountDeletionController } from './public/account-deletion.controller';
+import { AccountDeletionService } from './public/account-deletion.service';
 
 /**
  * Backoffice: rutas `/api/admin/*` para el equipo de APPUNTAO. No escribe en
@@ -34,8 +38,15 @@ import { EmailProvider } from 'src/providers/email.provider';
     AdminAuditService,
     AdminPeopleService,
     AdminPeopleActionsService,
+    AdminDataRequestsService,
+    AccountDeletionService,
     EmailProvider,
   ],
-  controllers: [AdminAuthController, AdminPeopleController],
+  controllers: [
+    AdminAuthController,
+    AdminPeopleController,
+    AdminDataRequestsController,
+    AccountDeletionController,
+  ],
 })
 export class AdminModule {}

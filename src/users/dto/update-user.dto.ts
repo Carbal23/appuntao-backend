@@ -1,8 +1,7 @@
 import { OmitType, PartialType } from '@nestjs/mapped-types';
 import { CreateUserDto } from './create-user.dto';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { DocumentType, Role } from '@prisma/client';
-import { IsEnum, IsOptional } from 'class-validator';
+import { DocumentType } from '@prisma/client';
 
 // La contraseña no se cambia por aquí: va por PATCH /users/me/password, que
 // exige la contraseña actual. Las aceptaciones legales van por /legal/accept.
@@ -26,10 +25,4 @@ export class UpdateUserDto extends PartialType(
 
   @ApiPropertyOptional({ example: '3001234567' })
   phone?: string;
-
-  // El registro público no acepta rol; aquí solo lo puede cambiar un ADMIN.
-  @ApiPropertyOptional({ enum: Role, example: Role.USER })
-  @IsOptional()
-  @IsEnum(Role)
-  role?: Role;
 }

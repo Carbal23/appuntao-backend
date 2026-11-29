@@ -14,8 +14,6 @@ import { UserResponseDto } from './dto/user-response.dto';
 import type { UserSafe } from './user.select';
 import { ApiAuth } from 'src/common/swagger/auth.decorator';
 import { UserDashboardDto } from './dto/user-dashboard.dto';
-import { RolesGuard } from 'src/auth/guards/roles.guard';
-import { Roles } from 'src/auth/decorators/roles.decorator';
 import { AccountLifecycleService } from 'src/account-lifecycle/account-lifecycle.service';
 import {
   DeactivateAccountDto,
@@ -54,26 +52,13 @@ export class UsersController {
     return this.usersService.create(data, context);
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
-  @ApiAuth()
-  @Get()
-  @ApiOperation({ summary: 'Obtener todos los usuarios activos (solo ADMIN)' })
-  @ApiResponse({
-    status: 200,
-    description: 'Lista de usuarios',
-    type: [UserResponseDto],
-  })
-  @ApiResponse({ status: 403, description: 'No es administrador' })
-  findAll() {
-    return this.usersService.findAll();
-  }
-
   @UseGuards(JwtAuthGuard)
   @ApiAuth()
   @Get(':id')
   @ApiOperation({
-    summary: 'Obtener un usuario por ID (el propio usuario o un ADMIN)',
+    summary: 'Obtener el propio usuario por ID',
+    description:
+      'Solo el propio usuario. El equipo de soporte ve a las personas desde el backoffice (/api/admin/users).',
   })
   @ApiResponse({
     status: 200,
@@ -120,7 +105,7 @@ export class UsersController {
   @ApiOperation({
     summary: 'Actualizar un usuario',
     description:
-      'El propio usuario solo puede cambiar firstName y lastName. Correo, teléfono, documento y rol solo los cambia un administrador.',
+      'Solo el propio usuario, y solo firstName y lastName. Correo, teléfono y documento los corrige soporte desde el backoffice (PATCH /api/admin/users/:id/contact).',
   })
   @ApiResponse({
     status: 200,
@@ -200,33 +185,6 @@ export class UsersController {
     @ReqContext() context: RequestContext,
   ) {
     return this.accountLifecycle.requestDeletion(userId, dto, context);
-  }
-
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
-  @ApiAuth()
-  @Patch(':id/inactivate')
-  @ApiOperation({ summary: 'Desactivar un usuario (solo ADMIN)' })
-  @ApiResponse({ status: 200, description: 'Usuario desactivado' })
-  @ApiResponse({ status: 403, description: 'No es administrador' })
-  @ApiResponse({ status: 404, description: 'Usuario no encontrado' })
-  inactivate(
-    @Param('id') id: string,
-    @GetUser('id') actorId: string,
-    @ReqContext() context: RequestContext,
-  ) {
-    return this.accountLifecycle.deactivateByAdmin(id, actorId, context);
-  }
-
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
-  @ApiAuth()
-  @Patch(':id/reactivate')
-  @ApiOperation({ summary: 'Reactivar un usuario (solo ADMIN)' })
-  @ApiResponse({ status: 200, description: 'Usuario reactivado' })
-  @ApiResponse({ status: 403, description: 'No es administrador' })
-  reactivate(@Param('id') id: string, @ReqContext() context: RequestContext) {
-    return this.accountLifecycle.reactivateByAdmin(id, context);
   }
 
   @UseGuards(JwtAuthGuard)

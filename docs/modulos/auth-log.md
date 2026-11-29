@@ -50,7 +50,9 @@ Es de **mejor esfuerzo**: si no se puede escribir, queda en el log del servidor 
 | `LOGIN_SUCCESS` | auth | Login correcto | — |
 | `LOGIN_FAILED` | auth | Login fallido | `INVALID_CREDENTIALS`, `AMBIGUOUS_IDENTIFIER`, la cuenta no está activa (`ACCOUNT_DISABLED`, `ACCOUNT_DEACTIVATED`, `ACCOUNT_DELETION_PENDING`) o el correo no está verificado (`EMAIL_NOT_VERIFIED`) |
 | `LOGIN_BLOCKED` | `LoginThrottlerGuard` | Se superó el límite de login (uno por bloqueo) | — |
-| `LOGOUT` / `LOGOUT_ALL_DEVICES` | auth | Cerrar sesión aquí o en todos | — |
+| `LOGOUT` / `LOGOUT_ALL_DEVICES` | auth | Cerrar sesión aquí o en todos | `BY_ADMIN` si un ADMIN cerró las sesiones desde el backoffice |
+| `BACKOFFICE_LOGIN_SUCCESS` / `BACKOFFICE_LOGIN_FAILED` | admin | Entrar al backoffice | En los fallos: `INVALID_CREDENTIALS`, `NOT_ADMIN` (contraseña correcta, pero no es ADMIN), `ACCOUNT_*` o `EMAIL_NOT_VERIFIED`. Quien intenta entra recibe siempre el mismo 401 |
+| `BACKOFFICE_LOGOUT` | admin | Salir del backoffice | — |
 | `REFRESH_TOKEN_REUSED` | auth | Se reusó un refresh token ya rotado: posible robo de sesión | — |
 | `PASSWORD_CHANGED` / `PASSWORD_CHANGE_FAILED` | users | Cambio de contraseña, o contraseña actual equivocada | — / `WRONG_CURRENT_PASSWORD` |
 | `PASSWORD_CONFIRM_FAILED` | account-lifecycle, business | Contraseña equivocada al confirmar una acción | `DEACTIVATE_ACCOUNT`, `DELETE_ACCOUNT`, `TRANSFER_BUSINESS` |
@@ -64,7 +66,7 @@ Es de **mejor esfuerzo**: si no se puede escribir, queda en el log del servidor 
 | `EMAIL_VERIFICATION_BLOCKED` | email-verification | Un código llegó a 5 fallos, o la cuenta a 5 códigos en 24 horas | `TOO_MANY_ATTEMPTS` / `DAILY_LIMIT` |
 | `EMAIL_VERIFIED` | email-verification | Se verificó el correo | — |
 | `ACCOUNT_DEACTIVATED` / `ACCOUNT_REACTIVATED` | account-lifecycle | Desactivar o reactivar la cuenta | `BY_ADMIN` si fue un administrador |
-| `ACCOUNT_DELETION_REQUESTED` / `_CANCELLED` | account-lifecycle | Pedir o cancelar la eliminación | `BUSINESS_CLOSURE_ACKNOWLEDGED` si aceptó cerrar sus negocios |
+| `ACCOUNT_DELETION_REQUESTED` / `_CANCELLED` | account-lifecycle | Pedir o cancelar la eliminación | `BUSINESS_CLOSURE_ACKNOWLEDGED` si aceptó cerrar sus negocios; `BY_ADMIN` si la programó un ADMIN; `BY_WEB_FORM` si se pidió desde la página pública |
 | `ACCOUNT_ANONYMIZED` | account-lifecycle | Se borraron los datos de la cuenta | `DELETION_REQUESTED` o `INACTIVE_RETENTION_EXPIRED` |
 
 ## Qué se guarda del identificador

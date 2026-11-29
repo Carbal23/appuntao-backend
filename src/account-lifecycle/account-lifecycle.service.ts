@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import {
   AuthLogEvent,
+  DataRequestStatus,
   DebtStatus,
   InactivationSource,
   InvitationStatus,
@@ -521,9 +522,18 @@ export class AccountLifecycleService {
       await this.prisma.emailVerification.deleteMany({
         where: { createdAt: { lt: resetLimit } },
       });
+    // Las solicitudes de la página pública que nunca se confirmaron con el
+    // código: también una semana, porque el tope diario se cuenta con ellas.
+    const { count: unverifiedDataRequestsDeleted } =
+      await this.prisma.dataRequest.deleteMany({
+        where: {
+          status: DataRequestStatus.PENDING_VERIFICATION,
+          createdAt: { lt: resetLimit },
+        },
+      });
 
     this.logger.log(
-      `Mantenimiento de cuentas: ${deletionsProcessed} eliminaciones, ${inactiveAnonymized} cuentas inactivas anonimizadas, ${transfersExpired} transferencias vencidas, ${invitationsExpired} invitaciones vencidas, ${businessesPurged} negocios eliminados, ${authLogsDeleted} eventos de seguridad vencidos, ${passwordResetsDeleted} códigos de contraseña vencidos, ${emailVerificationsDeleted} códigos de verificación de correo vencidos`,
+      `Mantenimiento de cuentas: ${deletionsProcessed} eliminaciones, ${inactiveAnonymized} cuentas inactivas anonimizadas, ${transfersExpired} transferencias vencidas, ${invitationsExpired} invitaciones vencidas, ${businessesPurged} negocios eliminados, ${authLogsDeleted} eventos de seguridad vencidos, ${passwordResetsDeleted} códigos de contraseña vencidos, ${emailVerificationsDeleted} códigos de verificación de correo vencidos, ${unverifiedDataRequestsDeleted} solicitudes web sin confirmar`,
     );
     return {
       deletionsProcessed,
@@ -534,6 +544,7 @@ export class AccountLifecycleService {
       authLogsDeleted,
       passwordResetsDeleted,
       emailVerificationsDeleted,
+      unverifiedDataRequestsDeleted,
     };
   }
 
