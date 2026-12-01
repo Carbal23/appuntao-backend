@@ -8,7 +8,8 @@ Esta sección va aparte de [`docs/modulos/`](../modulos/) porque el backoffice n
 
 | Documento | Contenido | Estado |
 | --- | --- | --- |
-| [Etapa 1: soporte](etapa-1.md) | Pantallas, endpoints, modelos, reglas y pruebas de la primera etapa | Diseño, en revisión |
+| [Etapa 1: soporte](etapa-1.md) | Pantallas, endpoints, modelos, reglas y pruebas de la primera etapa | Hecha, falta probarla |
+| [Etapa 2: documentos legales](etapa-2.md) | Publicar y cancelar versiones de los documentos legales desde una pantalla | Hecha, falta probarla |
 
 ## Decisiones generales (2026-11-28)
 
@@ -31,6 +32,6 @@ Esta sección va aparte de [`docs/modulos/`](../modulos/) porque el backoffice n
 | Etapa | Qué incluye |
 | --- | --- |
 | **1. Soporte** | Buscar a una persona por correo, celular o documento; ver su estado, sus negocios y sus eventos de seguridad; desactivar y reactivar la cuenta; corregir correo, celular y documento; cerrar sesiones; solicitudes de datos y página pública de eliminación. Ver [etapa-1.md](etapa-1.md) |
-| 2. Documentos legales | Publicar documentos legales desde una pantalla, en lugar del script `legal:publish` |
+| **2. Documentos legales** | Ver el catálogo y la aceptación de cada documento, revisar y publicar versiones (de una vez o programadas) y cancelar las programadas, en lugar del script `legal:publish`. Ver [etapa-2.md](etapa-2.md) |
 | 3. Métricas y alertas | Métricas de uso y alertas de abuso, calculadas en una tarea diaria |
 | 4. Negocios | Soporte a negocios en solo lectura y casos excepcionales |

@@ -21,7 +21,7 @@ Cumplir la **Ley 1581 de 2012** de protección de datos personales:
 **No hace:**
 - **Bloquear** a un usuario con documentos pendientes. El backend los informa; es la app la que no deja seguir hasta aceptarlos.
 - Editar textos ya publicados. Un cambio es siempre una versión nueva.
-- Ofrecer una interfaz de administración. Los documentos se publican con el script y los tipos se agregan por SQL o Prisma Studio.
+- Publicar desde una pantalla: eso lo hace el [backoffice](../backoffice/etapa-2.md) (etapa 2), con las reglas de este módulo. Los tipos se siguen agregando por SQL o Prisma Studio.
 
 ## Modelos
 
@@ -57,8 +57,9 @@ Cada fila es una versión de un tipo. La **vigente** de cada tipo es la de `publ
 | `type` | `String`, FK → `LegalDocumentKind.code` | Tipo del documento |
 | `version` | `String` | Nombre de la versión (`2026-10`). Único por tipo: `@@unique([type, version])` |
 | `content` | `String` | Texto completo en Markdown, tal como se muestra |
-| `contentHash` | `String` | SHA-256 de `content`, con saltos de línea normalizados a `\n`. Es la prueba de qué texto exacto se aceptó |
+| `contentHash` | `String` | SHA-256 de `content`, con saltos de línea normalizados a `\n`. Es la prueba de qué texto exacto se aceptó. Ver `src/legal/legal-content.ts` |
 | `url` | `String?` | Página pública donde también está publicado, si existe |
+| `createdById` | `String?` | Quién la publicó desde el backoffice. `null` si se publicó con el script |
 | `publishedAt` | `DateTime` | Desde cuándo rige |
 | `createdAt` | `DateTime` | Cuándo se cargó |
 
@@ -195,6 +196,10 @@ El repositorio guarda la historia del texto y la base guarda lo que se publicó 
 Actualiza esta tabla cada vez que publiques.
 
 ### Publicar una versión
+
+**Desde el backoffice**, que es lo normal: *Documentos legales* → el tipo → *Publicar versión*, subiendo el `.md` del repo. Revisa el formato y los datos por completar, muestra los cambios frente a la vigente y a cuántas personas les quedará pendiente, pide un motivo y deja la publicación en `AdminAuditLog`. También cancela una versión programada que todavía no rige. Ver [backoffice, etapa 2](../backoffice/etapa-2.md).
+
+**Con el script**, para un entorno nuevo que todavía no tiene una cuenta `ADMIN`. También deja la publicación en `AdminAuditLog`, con `meta.by = "script"`:
 
 ```bash
 npm run legal:publish:local -- --type PRIVACY_POLICY --version 2026-10 --file legal/privacy-policy/2026-10.md

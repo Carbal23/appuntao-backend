@@ -2,7 +2,8 @@ import { Role } from '@prisma/client';
 
 /**
  * Permisos del backoffice. Cada ruta de `/api/admin/*` declara el que
- * necesita con `@AdminRoute(...)`. Ver docs/backoffice/etapa-1.md#permisos.
+ * necesita con `@AdminRoute(...)`. Ver docs/backoffice/etapa-1.md#permisos
+ * y docs/backoffice/etapa-2.md#permisos.
  */
 export enum AdminPermission {
   PEOPLE_READ = 'people:read',
@@ -11,6 +12,8 @@ export enum AdminPermission {
   PEOPLE_SESSIONS = 'people:sessions',
   DATA_REQUESTS_READ = 'data-requests:read',
   DATA_REQUESTS_MANAGE = 'data-requests:manage',
+  LEGAL_READ = 'legal:read',
+  LEGAL_PUBLISH = 'legal:publish',
 }
 
 /**

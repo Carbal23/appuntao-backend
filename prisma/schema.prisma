@@ -328,6 +328,8 @@ model LegalDocument {
   url         String?
   publishedAt DateTime
   createdAt   DateTime          @default(now())
+  /// Quién la publicó desde el backoffice. `null` si se publicó con el script.
+  createdById String?
   kind        LegalDocumentKind @relation(fields: [type], references: [code])
   consents    UserConsent[]
 
@@ -464,6 +466,8 @@ enum AdminAction {
   DATA_REQUEST_REJECTED
   ADMIN_ROLE_GRANTED
   ADMIN_ROLE_REVOKED
+  LEGAL_DOCUMENT_PUBLISHED
+  LEGAL_DOCUMENT_CANCELLED
 }
 
 model DataRequest {

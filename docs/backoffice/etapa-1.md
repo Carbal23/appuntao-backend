@@ -1,6 +1,6 @@
 # Backoffice, etapa 1: soporte
 
-**Estado:** diseño aprobado (2026-11-28). **Backend completo** en `feature/backoffice-admin`; falta probarlo y el frontend. La primera parte (migración y sesión del backoffice) ya está en development (develop 80801e0); el resto sigue solo en la rama hasta que se pruebe.
+**Estado:** backend y frontend completos en `feature/backoffice-admin` (2026-11-30); falta probarlos en el navegador. La primera parte (migración y sesión del backoffice) ya está en development (develop 80801e0); el resto sigue solo en la rama hasta que se pruebe.
 **Código previsto:** `src/admin/` (backend) y el repo `appuntao-backoffice` (frontend).
 **Rama:** `feature/backoffice-admin`.
 
@@ -23,7 +23,7 @@ Que el equipo pueda atender a una persona que escribe a soporte sin tocar la bas
 
 **No hace (queda para otras etapas o fuera del alcance):**
 - Ver deudas, pagos ni clientes de un negocio: etapa 4.
-- Publicar documentos legales: etapa 2.
+- Publicar documentos legales: [etapa 2](etapa-2.md).
 - Métricas y alertas: etapa 3.
 - Dar o quitar el rol `ADMIN` desde una pantalla: se hace con un script (ver [Crear el primer ADMIN](#crear-el-primer-admin)).
 - Cambiar nombres de la persona: los cambia ella desde la app.

@@ -17,6 +17,8 @@ import { AdminDataRequestsController } from './data-requests/admin-data-requests
 import { AdminDataRequestsService } from './data-requests/admin-data-requests.service';
 import { AccountDeletionController } from './public/account-deletion.controller';
 import { AccountDeletionService } from './public/account-deletion.service';
+import { AdminLegalController } from './legal/admin-legal.controller';
+import { AdminLegalService } from './legal/admin-legal.service';
 
 /**
  * Backoffice: rutas `/api/admin/*` para el equipo de APPUNTAO. No escribe en
@@ -40,12 +42,14 @@ import { AccountDeletionService } from './public/account-deletion.service';
     AdminPeopleActionsService,
     AdminDataRequestsService,
     AccountDeletionService,
+    AdminLegalService,
     EmailProvider,
   ],
   controllers: [
     AdminAuthController,
     AdminPeopleController,
     AdminDataRequestsController,
+    AdminLegalController,
     AccountDeletionController,
   ],
 })

@@ -11,6 +11,10 @@
  *
  * Una versión publicada no se modifica: si el archivo cambió, hay que
  * publicarlo con otro número de versión.
+ *
+ * Desde la etapa 2 del backoffice lo normal es publicar desde la pantalla
+ * "Documentos legales". El script queda para un entorno nuevo, que todavía
+ * no tiene una cuenta ADMIN.
  */
 const { createHash } = require('crypto');
 const { readFileSync } = require('fs');
@@ -46,8 +50,9 @@ function describeKinds(kinds) {
 
 async function publish(prisma, { type, version, file, url, publishedAtArg }) {
   // Se normalizan los saltos de línea para que el mismo texto tenga la misma
-  // huella en Windows y en Linux.
-  const content = readFileSync(file, 'utf8').replace(/\r\n/g, '\n').trim() + '\n';
+  // huella en Windows y en Linux. Igual que normalizeLegalContent
+  // (src/legal/legal-content.ts), que usa el backoffice.
+  const content = readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').trim() + '\n';
   const contentHash = createHash('sha256').update(content).digest('hex');
   const publishedAt = publishedAtArg ? new Date(publishedAtArg) : new Date();
   if (Number.isNaN(publishedAt.getTime())) throw new Error('--published-at no es una fecha válida');
@@ -66,8 +71,26 @@ async function publish(prisma, { type, version, file, url, publishedAtArg }) {
     );
   }
 
-  const document = await prisma.legalDocument.create({
-    data: { type, version, content, contentHash, url, publishedAt },
+  // Queda en el historial del backoffice, como lo que se publica desde allí.
+  const document = await prisma.$transaction(async (tx) => {
+    const created = await tx.legalDocument.create({
+      data: { type, version, content, contentHash, url, publishedAt },
+    });
+    await tx.adminAuditLog.create({
+      data: {
+        adminId: null,
+        action: 'LEGAL_DOCUMENT_PUBLISHED',
+        meta: {
+          by: 'script',
+          documentId: created.id,
+          type,
+          version,
+          contentHash,
+          publishedAt: created.publishedAt.toISOString(),
+        },
+      },
+    });
+    return created;
   });
   console.log(`Publicado ${type} ${version}`);
   console.log(`  id:          ${document.id}`);
