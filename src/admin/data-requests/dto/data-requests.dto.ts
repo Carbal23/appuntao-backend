@@ -84,13 +84,12 @@ export class CreateDataRequestDto {
   @ApiPropertyOptional()
   @IsOptional()
   @Transform(trim)
-  @IsString()
-  @MaxLength(120)
+  @IsString({ message: 'El nombre debe ser texto' })
+  @MaxLength(120, { message: 'El nombre es muy largo' })
   requesterName?: string;
 
   @ApiProperty({ description: 'Qué pide la persona' })
   @Transform(trim)
-  @IsString()
   @Length(10, 2000, {
     message: 'La descripción debe tener entre 10 y 2000 caracteres',
   })
@@ -101,7 +100,6 @@ export class CreateDataRequestDto {
       'Cómo se comprobó que quien pide es el titular (por ejemplo: "Escribió desde el correo de la cuenta")',
   })
   @Transform(trim)
-  @IsString()
   @Length(10, 500, {
     message: 'Explica en 10 a 500 caracteres cómo se verificó la identidad',
   })
@@ -111,7 +109,6 @@ export class CreateDataRequestDto {
 export class DataRequestResolutionDto {
   @ApiProperty({ description: 'Qué se hizo o por qué se rechaza' })
   @Transform(trim)
-  @IsString()
   @Length(10, 2000, {
     message: 'La respuesta debe tener entre 10 y 2000 caracteres',
   })

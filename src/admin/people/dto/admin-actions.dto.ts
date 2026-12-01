@@ -25,7 +25,6 @@ export class AdminReasonOnlyDto {
     description: 'Por qué se hace. Queda en AdminAuditLog',
   })
   @Transform(trim)
-  @IsString()
   @Length(10, 500, {
     message: 'El motivo debe tener entre 10 y 500 caracteres',
   })
@@ -60,8 +59,8 @@ export class AdminContactUpdateDto extends AdminReasonDto {
   @ApiPropertyOptional({ example: '1032876361' })
   @IsOptional()
   @Transform(trim)
-  @IsString()
-  @MaxLength(20)
+  @IsString({ message: 'El número de documento debe ser texto' })
+  @MaxLength(20, { message: 'El número de documento es muy largo' })
   documentNumber?: string;
 }
 
